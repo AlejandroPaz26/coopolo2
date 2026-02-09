@@ -1,0 +1,16 @@
+# Archivos de configuración con contraseñas (¡MUY IMPORTANTE!)
+conexion.php
+db.php
+config.php
+.env
+
+# Carpetas de dependencias (si usas Composer)
+/vendor
+
+# Archivos basura del sistema
+.DS_Store
+Thumbs.db
+
+# Configuración de editores de código
+.vscode/
+.idea/

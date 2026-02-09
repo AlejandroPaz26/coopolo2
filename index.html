@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cooperativa FAP - Chatbot</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; display: flex; justify-content: center; height: 100vh; margin: 0; }
+        .chat-container { width: 400px; background: white; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; margin: 20px; }
+        
+        /* Cabecera */
+        .header { background: #007bff; color: white; padding: 15px; text-align: center; font-weight: bold; }
+        
+        /* Área de mensajes */
+        .messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .msg { padding: 10px 15px; border-radius: 20px; max-width: 80%; font-size: 14px; line-height: 1.4; word-wrap: break-word; }
+        .msg.bot { background: #e9ecef; color: #333; align-self: flex-start; border-bottom-left-radius: 5px; }
+        .msg.user { background: #007bff; color: white; align-self: flex-end; border-bottom-right-radius: 5px; }
+        
+        /* Links en el chat */
+        .msg a { color: #0056b3; font-weight: bold; text-decoration: none; border-bottom: 1px solid currentColor; }
+        
+        /* Input */
+        .input-area { padding: 15px; border-top: 1px solid #ddd; display: flex; gap: 10px; background: #fff; }
+        input { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 20px; outline: none; }
+        button { background: #007bff; color: white; border: none; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #0056b3; }
+        
+        /* Selector de ID (Solo para pruebas) */
+        .debug-panel { background: #333; color: white; padding: 5px; font-size: 12px; text-align: center; }
+        .debug-panel input { width: 50px; padding: 2px; text-align: center; border-radius: 4px; border: none; }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container">
+        <div class="debug-panel">
+            Probando como Socio ID: <input type="number" id="idSocio" value="1">
+        </div>
+
+        <div class="header">🤖 Asistente Virtual FAP</div>
+        
+        <div class="messages" id="chatBox">
+            <div class="msg bot">¡Hola! Soy tu asistente virtual. ¿En qué puedo ayudarte hoy?</div>
+        </div>
+        
+        <div class="input-area">
+            <input type="text" id="userInput" placeholder="Escribe tu consulta..." onkeypress="handleEnter(event)">
+            <button onclick="enviarMensaje()">Enviar</button>
+        </div>
+    </div>
+
+    <script>
+        const chatBox = document.getElementById('chatBox');
+        
+        function handleEnter(e) {
+            if (e.key === 'Enter') enviarMensaje();
+        }
+
+        async function enviarMensaje() {
+            const input = document.getElementById('userInput');
+            const idSocio = document.getElementById('idSocio').value;
+            const texto = input.value.trim();
+            
+            if (!texto) return;
+
+            // 1. Mostrar mensaje del usuario
+            agregarBurbuja(texto, 'user');
+            input.value = '';
+            input.focus();
+
+            // 2. Mostrar "Escribiendo..." temporal
+            const loadingId = agregarBurbuja('Escribiendo...', 'bot');
+
+            try {
+                // 3. Conectar con PHP
+                const respuesta = await fetch('chat.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        id_socio: idSocio, 
+                        pregunta: texto 
+                    })
+                });
+
+                const datos = await respuesta.json();
+                
+                // Borrar "Escribiendo..." y mostrar respuesta real
+                document.getElementById(loadingId).remove();
+                
+                // Convertir links Markdown [Texto](Url) a HTML <a href>
+                let respuestaFinal = datos.respuesta;
+                // Regex mágico para detectar links de Gemini
+                respuestaFinal = respuestaFinal.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">📥 $1</a>');
+
+                agregarBurbuja(respuestaFinal, 'bot', true);
+
+            } catch (error) {
+                document.getElementById(loadingId).innerHTML = "Error de conexión ❌";
+            }
+        }
+
+        function agregarBurbuja(texto, tipo, esHTML = false) {
+            const div = document.createElement('div');
+            div.className = `msg ${tipo}`;
+            div.id = 'msg-' + Date.now();
+            
+            if (esHTML) {
+                div.innerHTML = texto;
+            } else {
+                div.textContent = texto;
+            }
+            
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            return div.id;
+        }
+    </script>
+</body>
+</html>
