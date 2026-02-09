@@ -3,116 +3,173 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cooperativa FAP - Chatbot</title>
+    <title>Cooperativa FAP</title>
     <style>
-        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; display: flex; justify-content: center; height: 100vh; margin: 0; }
-        .chat-container { width: 400px; background: white; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; margin: 20px; }
+        body { font-family: 'Segoe UI', sans-serif; background: #eef2f5; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
         
-        /* Cabecera */
-        .header { background: #007bff; color: white; padding: 15px; text-align: center; font-weight: bold; }
-        
-        /* Área de mensajes */
-        .messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-        .msg { padding: 10px 15px; border-radius: 20px; max-width: 80%; font-size: 14px; line-height: 1.4; word-wrap: break-word; }
-        .msg.bot { background: #e9ecef; color: #333; align-self: flex-start; border-bottom-left-radius: 5px; }
-        .msg.user { background: #007bff; color: white; align-self: flex-end; border-bottom-right-radius: 5px; }
+        /* ESTILOS COMUNES */
+        .card { background: white; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); overflow: hidden; width: 400px; max-width: 90%; display: flex; flex-direction: column; transition: all 0.3s ease; }
+        .hidden { display: none !important; }
+
+        /* PANTALLA DE LOGIN */
+        #login-screen { padding: 40px 30px; text-align: center; }
+        .logo { font-size: 50px; margin-bottom: 10px; }
+        h2 { color: #333; margin-bottom: 30px; font-size: 22px; }
+        .input-group { margin-bottom: 15px; text-align: left; }
+        .input-group label { display: block; font-size: 12px; color: #666; margin-bottom: 5px; font-weight: bold; }
+        .input-field { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; outline: none; transition: 0.3s; }
+        .input-field:focus { border-color: #007bff; box-shadow: 0 0 5px rgba(0,123,255,0.2); }
+        .btn-primary { width: 100%; padding: 12px; background: #007bff; color: white; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        .btn-primary:hover { background: #0056b3; }
+        .error-msg { color: #dc3545; font-size: 13px; margin-top: 10px; min-height: 20px; }
+
+        /* PANTALLA DE CHAT */
+        #chat-screen { height: 600px; }
+        .chat-header { background: #007bff; color: white; padding: 15px; display: flex; align-items: center; justify-content: space-between; }
+        .chat-header span { font-weight: bold; }
+        .logout-btn { background: rgba(255,255,255,0.2); border: none; color: white; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+        .messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: #f9f9f9; }
+        .msg { padding: 10px 15px; border-radius: 15px; max-width: 80%; line-height: 1.4; font-size: 14px; word-wrap: break-word; }
+        .bot { background: #fff; color: #333; align-self: flex-start; border-bottom-left-radius: 2px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .user { background: #007bff; color: white; align-self: flex-end; border-bottom-right-radius: 2px; }
+        .input-area { padding: 15px; border-top: 1px solid #eee; display: flex; gap: 10px; background: white; }
+        .input-area input { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 25px; outline: none; }
+        .input-area button { background: #007bff; color: white; border: none; padding: 10px 20px; border-radius: 25px; cursor: pointer; font-weight: bold; }
         
         /* Links en el chat */
-        .msg a { color: #0056b3; font-weight: bold; text-decoration: none; border-bottom: 1px solid currentColor; }
-        
-        /* Input */
-        .input-area { padding: 15px; border-top: 1px solid #ddd; display: flex; gap: 10px; background: #fff; }
-        input { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 20px; outline: none; }
-        button { background: #007bff; color: white; border: none; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: bold; }
-        button:hover { background: #0056b3; }
-        
-        /* Selector de ID (Solo para pruebas) */
-        .debug-panel { background: #333; color: white; padding: 5px; font-size: 12px; text-align: center; }
-        .debug-panel input { width: 50px; padding: 2px; text-align: center; border-radius: 4px; border: none; }
+        .msg a { color: #007bff; font-weight: bold; text-decoration: none; border-bottom: 1px solid currentColor; }
     </style>
 </head>
 <body>
 
-    <div class="chat-container">
-        <div class="debug-panel">
-            Probando como Socio ID: <input type="number" id="idSocio" value="1">
+    <div id="login-screen" class="card">
+        <div class="logo">🏦</div>
+        <h2>Acceso Socios</h2>
+        
+        <div class="input-group">
+            <label>Usuario (NSA o Nombre)</label>
+            <input type="text" id="userLogin" class="input-field" placeholder="Ej: 123456 o Juan Perez">
+        </div>
+        
+        <div class="input-group">
+            <label>Contraseña</label>
+            <input type="password" id="passLogin" class="input-field" placeholder="••••••••">
         </div>
 
-        <div class="header">🤖 Asistente Virtual FAP</div>
-        
-        <div class="messages" id="chatBox">
-            <div class="msg bot">¡Hola! Soy tu asistente virtual. ¿En qué puedo ayudarte hoy?</div>
+        <button class="btn-primary" onclick="iniciarSesion()">Ingresar</button>
+        <div id="loginError" class="error-msg"></div>
+    </div>
+
+    <div id="chat-screen" class="card hidden">
+        <div class="chat-header">
+            <span>🤖 Asistente FAP</span>
+            <button class="logout-btn" onclick="cerrarSesion()">Salir</button>
         </div>
         
+        <div class="messages" id="cajaChat">
+            </div>
+
         <div class="input-area">
-            <input type="text" id="userInput" placeholder="Escribe tu consulta..." onkeypress="handleEnter(event)">
-            <button onclick="enviarMensaje()">Enviar</button>
+            <input type="text" id="mensajeUsuario" placeholder="Escribe aquí..." onkeypress="if(event.key==='Enter') enviar()">
+            <button onclick="enviar()">Enviar</button>
         </div>
     </div>
 
     <script>
-        const chatBox = document.getElementById('chatBox');
-        
-        function handleEnter(e) {
-            if (e.key === 'Enter') enviarMensaje();
-        }
+        let socioIdActual = null;
+        let socioNombreActual = null;
 
-        async function enviarMensaje() {
-            const input = document.getElementById('userInput');
-            const idSocio = document.getElementById('idSocio').value;
-            const texto = input.value.trim();
-            
-            if (!texto) return;
+        async function iniciarSesion() {
+            const usuario = document.getElementById('userLogin').value;
+            const pass = document.getElementById('passLogin').value;
+            const errorDiv = document.getElementById('loginError');
 
-            // 1. Mostrar mensaje del usuario
-            agregarBurbuja(texto, 'user');
-            input.value = '';
-            input.focus();
-
-            // 2. Mostrar "Escribiendo..." temporal
-            const loadingId = agregarBurbuja('Escribiendo...', 'bot');
+            errorDiv.textContent = "Verificando...";
 
             try {
-                // 3. Conectar con PHP
-                const respuesta = await fetch('chat.php', {
+                const resp = await fetch('login.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ usuario: usuario, password: pass })
+                });
+                
+                const data = await resp.json();
+
+                if (data.success) {
+                    // LOGIN EXITOSO
+                    socioIdActual = data.id_socio;
+                    socioNombreActual = data.nombre;
+                    
+                    // Cambiar de pantalla
+                    document.getElementById('login-screen').classList.add('hidden');
+                    document.getElementById('chat-screen').classList.remove('hidden');
+
+                    // Mensaje de bienvenida automático
+                    agregarMensaje(`¡Hola ${socioNombreActual}! Bienvenido. ¿En qué puedo ayudarte?`, 'bot');
+                } else {
+                    // ERROR
+                    errorDiv.textContent = data.mensaje;
+                }
+            } catch (e) {
+                errorDiv.textContent = "Error de conexión con el servidor.";
+            }
+        }
+
+        function cerrarSesion() {
+            socioIdActual = null;
+            document.getElementById('cajaChat').innerHTML = ''; // Limpiar chat
+            document.getElementById('userLogin').value = ''; 
+            document.getElementById('passLogin').value = ''; 
+            document.getElementById('loginError').textContent = '';
+            
+            document.getElementById('chat-screen').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+        }
+
+        async function enviar() {
+            const input = document.getElementById('mensajeUsuario');
+            const texto = input.value.trim();
+            if (!texto) return;
+
+            // Mostrar mensaje usuario
+            agregarMensaje(texto, 'user');
+            input.value = '';
+
+            // Mostrar "Escribiendo..."
+            const idCarga = agregarMensaje('Escribiendo...', 'bot');
+
+            try {
+                // ENVIAMOS EL ID QUE OBTUVIMOS EN EL LOGIN
+                const resp = await fetch('chat.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ 
-                        id_socio: idSocio, 
+                        id_socio: socioIdActual, // <--- AQUÍ ESTÁ LA MAGIA
                         pregunta: texto 
                     })
                 });
+                const data = await resp.json();
 
-                const datos = await respuesta.json();
+                document.getElementById(idCarga).remove();
                 
-                // Borrar "Escribiendo..." y mostrar respuesta real
-                document.getElementById(loadingId).remove();
+                // Convertir links Markdown a HTML
+                let respuestaBot = data.respuesta.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">📥 $1</a>');
                 
-                // Convertir links Markdown [Texto](Url) a HTML <a href>
-                let respuestaFinal = datos.respuesta;
-                // Regex mágico para detectar links de Gemini
-                respuestaFinal = respuestaFinal.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">📥 $1</a>');
+                agregarMensaje(respuestaBot, 'bot', true);
 
-                agregarBurbuja(respuestaFinal, 'bot', true);
-
-            } catch (error) {
-                document.getElementById(loadingId).innerHTML = "Error de conexión ❌";
+            } catch (e) {
+                document.getElementById(idCarga).innerText = "Error de conexión ❌";
             }
         }
 
-        function agregarBurbuja(texto, tipo, esHTML = false) {
+        function agregarMensaje(texto, tipo, esHTML = false) {
             const div = document.createElement('div');
             div.className = `msg ${tipo}`;
             div.id = 'msg-' + Date.now();
-            
-            if (esHTML) {
-                div.innerHTML = texto;
-            } else {
-                div.textContent = texto;
-            }
-            
-            chatBox.appendChild(div);
-            chatBox.scrollTop = chatBox.scrollHeight;
+            if(esHTML) div.innerHTML = texto; else div.textContent = texto;
+            const caja = document.getElementById('cajaChat');
+            caja.appendChild(div);
+            caja.scrollTop = caja.scrollHeight;
             return div.id;
         }
     </script>
