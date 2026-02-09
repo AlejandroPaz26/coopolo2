@@ -139,7 +139,7 @@ $informacionEmpresa
 PREGUNTA DEL SOCIO: $pregunta";
 
 // 5. LLAMADA A GEMINI
-$apiKey = "AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8"; // <--- ⚠️ ¡PEGA TU API KEY AQUÍ! ⚠️
+$apiKey = "AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw"; // <--- ⚠️ ¡PEGA TU API KEY AQUÍ! ⚠️
 $modelo = "gemini-2.5-flash"; 
 
 $url = "https://generativelanguage.googleapis.com/v1beta/models/$modelo:generateContent?key=$apiKey";
