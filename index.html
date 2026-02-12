@@ -76,102 +76,127 @@
     </div>
 
     <script>
-        let socioIdActual = null;
-        let socioNombreActual = null;
+    let socioIdActual = null;
+    let socioNombreActual = null;
 
-        async function iniciarSesion() {
-            const usuario = document.getElementById('userLogin').value;
-            const pass = document.getElementById('passLogin').value;
-            const errorDiv = document.getElementById('loginError');
+    // --- 1. LOGIN ---
+    async function iniciarSesion() {
+        const usuario = document.getElementById('userLogin').value;
+        const pass = document.getElementById('passLogin').value;
+        const errorDiv = document.getElementById('loginError');
 
-            errorDiv.textContent = "Verificando...";
+        errorDiv.textContent = "Verificando...";
 
-            try {
-                const resp = await fetch('login.php', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ usuario: usuario, password: pass })
-                });
+        try {
+            const resp = await fetch('login.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ usuario: usuario, password: pass })
+            });
+            const data = await resp.json();
+
+            if (data.success) {
+                socioIdActual = data.data.nsa;
+                socioNombreActual = data.data.nombre;
                 
-                const data = await resp.json();
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('chat-screen').classList.remove('hidden');
 
-                if (data.success) {
-                    // LOGIN EXITOSO
-                    socioIdActual = data.id_socio;
-                    socioNombreActual = data.nombre;
-                    
-                    // Cambiar de pantalla
-                    document.getElementById('login-screen').classList.add('hidden');
-                    document.getElementById('chat-screen').classList.remove('hidden');
-
-                    // Mensaje de bienvenida automático
-                    agregarMensaje(`¡Hola ${socioNombreActual}! Bienvenido. ¿En qué puedo ayudarte?`, 'bot');
-                } else {
-                    // ERROR
-                    errorDiv.textContent = data.mensaje;
-                }
-            } catch (e) {
-                errorDiv.textContent = "Error de conexión con el servidor.";
+                // Bienvenida
+                agregarMensaje(`¡Hola ${socioNombreActual}! Bienvenido. ¿En qué puedo ayudarte hoy?`, 'bot');
+            } else {
+                errorDiv.textContent = data.message || "Credenciales incorrectas.";
             }
+        } catch (e) {
+            console.error(e);
+            errorDiv.textContent = "Error de conexión con el servidor.";
         }
+    }
 
-        function cerrarSesion() {
-            socioIdActual = null;
-            document.getElementById('cajaChat').innerHTML = ''; // Limpiar chat
-            document.getElementById('userLogin').value = ''; 
-            document.getElementById('passLogin').value = ''; 
-            document.getElementById('loginError').textContent = '';
+    function cerrarSesion() {
+        socioIdActual = null;
+        socioNombreActual = null;
+        document.getElementById('cajaChat').innerHTML = ''; 
+        document.getElementById('userLogin').value = ''; 
+        document.getElementById('passLogin').value = ''; 
+        document.getElementById('loginError').textContent = '';
+        document.getElementById('chat-screen').classList.add('hidden');
+        document.getElementById('login-screen').classList.remove('hidden');
+    }
+
+    // --- 2. LÓGICA DEL CHAT ---
+
+    async function enviar() {
+        const input = document.getElementById('mensajeUsuario');
+        const texto = input.value.trim();
+        if (!texto) return;
+
+        // A. Mostrar mensaje del USUARIO (Burbuja Azul)
+        agregarMensaje(texto, 'user');
+        input.value = ''; // Limpiar input
+
+        // B. Mostrar "Consultando..." (Burbuja Gris)
+        // Guardamos el ID en una variable para borrarlo luego
+        const idCarga = agregarMensaje('Consultando...', 'bot');
+
+        try {
+            const resp = await fetch('chat.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    id_socio: socioIdActual, 
+                    pregunta: texto 
+                })
+            });
+            const data = await resp.json();
+
+            // C. BORRAR el mensaje "Consultando..."
+            const mensajeCarga = document.getElementById(idCarga);
+            if (mensajeCarga) {
+                mensajeCarga.remove();
+            }
             
-            document.getElementById('chat-screen').classList.add('hidden');
-            document.getElementById('login-screen').classList.remove('hidden');
-        }
+            // D. Mostrar respuesta del BOT formateada
+            let respuestaFormateada = formatearRespuesta(data.respuesta);
+            agregarMensaje(respuestaFormateada, 'bot', true);
 
-        async function enviar() {
-            const input = document.getElementById('mensajeUsuario');
-            const texto = input.value.trim();
-            if (!texto) return;
-
-            // Mostrar mensaje usuario
-            agregarMensaje(texto, 'user');
-            input.value = '';
-
-            // Mostrar "Escribiendo..."
-            const idCarga = agregarMensaje('Escribiendo...', 'bot');
-
-            try {
-                // ENVIAMOS EL ID QUE OBTUVIMOS EN EL LOGIN
-                const resp = await fetch('chat.php', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        id_socio: socioIdActual, // <--- AQUÍ ESTÁ LA MAGIA
-                        pregunta: texto 
-                    })
-                });
-                const data = await resp.json();
-
-                document.getElementById(idCarga).remove();
-                
-                // Convertir links Markdown a HTML
-                let respuestaBot = data.respuesta.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">📥 $1</a>');
-                
-                agregarMensaje(respuestaBot, 'bot', true);
-
-            } catch (e) {
-                document.getElementById(idCarga).innerText = "Error de conexión ❌";
+        } catch (e) {
+            // Si falla, avisar en el mismo mensaje de carga
+            const mensajeCarga = document.getElementById(idCarga);
+            if (mensajeCarga) {
+                mensajeCarga.textContent = "Error de conexión ❌";
             }
         }
+    }
 
-        function agregarMensaje(texto, tipo, esHTML = false) {
-            const div = document.createElement('div');
-            div.className = `msg ${tipo}`;
-            div.id = 'msg-' + Date.now();
-            if(esHTML) div.innerHTML = texto; else div.textContent = texto;
-            const caja = document.getElementById('cajaChat');
-            caja.appendChild(div);
-            caja.scrollTop = caja.scrollHeight;
-            return div.id;
-        }
-    </script>
+    // Función auxiliar para dibujar burbujas
+    function agregarMensaje(texto, tipo, esHTML = false) {
+        const div = document.createElement('div');
+        div.className = `msg ${tipo}`;
+        // Generamos un ID único basado en la hora para poder buscarlo y borrarlo
+        div.id = 'msg-' + Date.now() + Math.random(); 
+        
+        if(esHTML) div.innerHTML = texto; else div.textContent = texto;
+        
+        const caja = document.getElementById('cajaChat');
+        caja.appendChild(div);
+        caja.scrollTop = caja.scrollHeight; // Bajar scroll
+        
+        return div.id; // IMPORTANTE: Devolvemos el ID
+    }
+
+    // Función para convertir Links y Negritas
+    function formatearRespuesta(texto) {
+        // 1. Links Markdown [Texto](URL)
+        let html = texto.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, '<a href="$2" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
+        // 2. URLs sueltas
+        html = html.replace(/(?<!href=")(https?:\/\/[^\s\)]+)/g, '<a href="$1" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
+        // 3. Negritas **texto**
+        html = html.replace(/\*\*([^\*]+)\*\*/g, '<b>$1</b>');
+        // 4. Saltos de línea
+        html = html.replace(/\n/g, '<br>');
+        return html;
+    }
+</script>
 </body>
 </html>
