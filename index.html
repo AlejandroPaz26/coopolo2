@@ -188,7 +188,7 @@
     // Función para convertir Links y Negritas
     function formatearRespuesta(texto) {
         // 1. Links Markdown [Texto](URL)
-        let html = texto.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, '<a href="$2" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
+        let html = texto.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
         // 2. URLs sueltas
         html = html.replace(/(?<!href=")(https?:\/\/[^\s\)]+)/g, '<a href="$1" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
         // 3. Negritas **texto**

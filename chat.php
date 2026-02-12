@@ -1,5 +1,5 @@
 <?php
-
+// chat.php
 
 require 'db.php'; 
 
@@ -19,8 +19,10 @@ if(empty($id_socio) || empty($preguntaUser)) {
 }
 
 // ---------------------------------------------------------
-// 3. RECUPERAR DATOS DE ORACLE 
+// 3. RECUPERAR DATOS DE ORACLE (CONSULTAS)
 // ---------------------------------------------------------
+
+// A. Obtener Nombre (Tabla WEBLOGIN)
 $sql = "SELECT NOMBRESCOMPLETOS FROM WEBLOGIN WHERE C_SOCIO = :nsa";
 $stid = oci_parse($conn, $sql);
 oci_bind_by_name($stid, ":nsa", $id_socio);
@@ -31,14 +33,41 @@ if ($row = oci_fetch_array($stid, OCI_ASSOC)) {
     $nombreSocio = $row['NOMBRESCOMPLETOS']; 
 }
 oci_free_statement($stid);
-oci_close($conn); // Cerramos conexión Oracle, ya tenemos el dato.
+
+// --- ¡NO CERRAMOS LA CONEXIÓN TODAVÍA! LA NECESITAMOS PARA LA SIGUIENTE TABLA ---
+
+// B. Obtener Datos Financieros (Tabla EC_BASE)
+$saldoAportes = "0.00";
+$deudaTotal = "0.00";
+$fondoRetiro = "0.00";
+
+$sqlEC = "SELECT C_APORTE, C_DEUDAAPORTE, C_FONDO FROM EC_BASE WHERE C_SOCIO = :nsa";
+$stidEC = oci_parse($conn, $sqlEC);
+oci_bind_by_name($stidEC, ":nsa", $id_socio);
+
+// Usamos @ para evitar errores si el socio no tiene registros en esta tabla
+if (@oci_execute($stidEC)) {
+    if ($rowEC = oci_fetch_array($stidEC, OCI_ASSOC)) {
+        $saldoAportes = number_format($rowEC['C_APORTE'], 2);
+        $deudaTotal   = number_format($rowEC['C_DEUDAAPORTE'], 2);
+        $fondoRetiro  = number_format($rowEC['C_FONDO'], 2);
+    }
+}
+oci_free_statement($stidEC);
+
+// AHORA SÍ, CERRAMOS LA CONEXIÓN
+oci_close($conn); 
 
 // ---------------------------------------------------------
-// 4. LEER BASE DE CONOCIMIENTO (Ahora leemos el TXT)
+// 4. PREPARAR LINK Y CONOCIMIENTO
 // ---------------------------------------------------------
+
+// Link al PDF (Asegúrate de haber creado el archivo reporte.php)
+$linkReporte = "reporte.php?nsa=" . $id_socio;
+
+// Leer Base de Conocimiento
 $archivoConocimiento = 'conocimiento.txt';
 $textoPoliticas = "";
-
 if (file_exists($archivoConocimiento)) {
     $textoPoliticas = file_get_contents($archivoConocimiento);
 } else {
@@ -46,44 +75,47 @@ if (file_exists($archivoConocimiento)) {
 }
 
 // ---------------------------------------------------------
-// 5. CONFIGURAR Y LLAMAR A LA IA
+// 5. CONFIGURAR LA IA (GEMINI)
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw'; // <--- PEGA TU API KEY AQUÍ
+$apiKey = 'AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8'; // 
 
-// Construimos UN SOLO prompt maestro combinando todo
+// UNIFICAMOS EL PROMPT PARA QUE NO SE CONTRADIGA
 $promptSistema = "Eres el Asistente Virtual de la Cooperativa FAP. 
 Estás atendiendo al socio: $nombreSocio.
+
+DATOS FINANCIEROS DEL SOCIO (Tabla EC_BASE):
+- Aportes Acumulados: S/ $saldoAportes
+- Deuda Actual: S/ $deudaTotal
+- Fondo de Retiro: S/ $fondoRetiro
+
+ENLACE DE DESCARGA (PDF):
+- $linkReporte
 
 BASE DE CONOCIMIENTO (POLÍTICAS):
 --------------------------------------------------
 $textoPoliticas
 --------------------------------------------------
 
-INSTRUCCIONES:
-1. Responde basándote EXCLUSIVAMENTE en la 'BASE DE CONOCIMIENTO' de arriba.
-2. Si el socio pide un trámite y en el texto dice que se requieren documentos, verifica si el socio los mencionó. Si no, PÍDESELOS amablemente.
-3. Si la respuesta no está en el texto, di: 'Lo siento, no tengo esa información, por favor llama a plataforma'.
-4. Sé breve y cordial.
-INSTRUCCIONES:
-1. Responde basándote en la BASE DE CONOCIMIENTO.
-2. Si proporcionas enlaces o redes sociales, USA SIEMPRE FORMATO MARKDOWN así: [Texto del Link](URL).
-   Ejemplo: Visita nuestro [Facebook](https://facebook.com).
-3. Usa listas (guiones) para que sea fácil de leer";
+INSTRUCCIONES DE RESPUESTA:
+1. Si el usuario pregunta por saldos o deudas, USA LOS DATOS FINANCIEROS de arriba.
+2. Si el usuario pide un 'reporte', 'estado de cuenta' o 'pdf', entrégale este enlace en formato Markdown: [Descargar Estado de Cuenta]($linkReporte).
+3. Si el usuario pregunta por trámites generales, usa la BASE DE CONOCIMIENTO.
+4. Si falta información para un trámite (según la base de conocimiento), pide los requisitos amablemente.
+5. Usa formato Markdown para los enlaces.";
 
-// Llamamos a la función
+// Llamada a la IA
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser);
 
-// 6. Devolver respuesta
+// Devolver respuesta
 echo json_encode([
     "respuesta" => $respuestaFinal
 ]);
 
 
 // ---------------------------------------------------------
-// FUNCIÓN CURL (CON LA VERSIÓN GEMINI 2.5)
+// FUNCIÓN CURL
 // ---------------------------------------------------------
 function consultarGemini($apiKey, $sistema, $usuario) {
-    
     $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" . $apiKey;
 
     $data = [
@@ -114,7 +146,7 @@ function consultarGemini($apiKey, $sistema, $usuario) {
         return "Error CURL: " . curl_error($ch);
     }
     
-    curl_close($ch);
+    curl_close($ch); // Aquí sí cerramos CURL, está bien
 
     $json = json_decode($response, true);
     
