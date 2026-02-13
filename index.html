@@ -5,6 +5,126 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cooperativa FAP</title>
     <style>
+
+
+                    /* Estilos generales de la tarjeta */
+            .card {
+                background: white;
+                padding: 2rem;
+                border-radius: 12px;
+                box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+                width: 100%;
+                max-width: 400px;
+                text-align: center;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            }
+
+            .logo {
+                font-size: 3rem;
+                margin-bottom: 1rem;
+            }
+
+            h2 {
+                color: #333;
+                margin-bottom: 1.5rem;
+            }
+
+            /* Grupos de inputs */
+            .input-group {
+                margin-bottom: 1.2rem;
+                text-align: left;
+            }
+
+            .input-group label {
+                display: block;
+                margin-bottom: 0.5rem;
+                color: #666;
+                font-weight: 500;
+                font-size: 0.9rem;
+            }
+
+            /* Estilo unificado para los inputs */
+            .input-field {
+                width: 100%;
+                padding: 12px;
+                border: 1px solid #ddd;
+                border-radius: 8px;
+                font-size: 1rem;
+                transition: border-color 0.3s;
+                box-sizing: border-box; /* Importante para que no se salga del borde */
+            }
+
+            .input-field:focus {
+                border-color: #21409A; /* Azul corporativo */
+                outline: none;
+            }
+
+            /* --- AQUÍ ESTÁ LA MAGIA DEL OJO --- */
+            .pass-wrapper {
+                position: relative; /* Necesario para posicionar el ícono */
+                width: 100%;
+            }
+
+            /* El input dentro del wrapper hereda el estilo general pero deja espacio al icono */
+            .pass-wrapper input {
+                width: 100%;
+                padding: 12px;
+                padding-right: 45px; /* Espacio extra a la derecha para el ojo */
+                border: 1px solid #ddd;
+                border-radius: 8px;
+                font-size: 1rem;
+                box-sizing: border-box;
+            }
+
+            .pass-wrapper input:focus {
+                border-color: #21409A;
+                outline: none;
+            }
+
+            /* Posición del ícono */
+            .toggle-password {
+                position: absolute;
+                right: 15px;
+                top: 50%;
+                transform: translateY(-50%); /* Centrado vertical perfecto */
+                cursor: pointer;
+                color: #888;
+                display: flex;
+                align-items: center;
+            }
+
+            .toggle-password:hover {
+                color: #21409A;
+            }
+
+            /* Botón */
+            .btn-primary {
+                width: 100%;
+                padding: 12px;
+                background-color: #21409A;
+                color: white;
+                border: none;
+                border-radius: 8px;
+                font-size: 1rem;
+                font-weight: bold;
+                cursor: pointer;
+                transition: background 0.3s;
+                margin-top: 10px;
+            }
+
+            .btn-primary:hover {
+                background-color: #1a337a;
+            }
+
+            .error-msg {
+                color: #d32f2f;
+                margin-top: 10px;
+                font-size: 0.9rem;
+                min-height: 20px;
+            }
+
+
+
         body { font-family: 'Segoe UI', sans-serif; background: #eef2f5; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
         
         /* ESTILOS COMUNES */
@@ -38,26 +158,71 @@
         
         /* Links en el chat */
         .msg a { color: #007bff; font-weight: bold; text-decoration: none; border-bottom: 1px solid currentColor; }
+    
+        /* --- NUEVOS ESTILOS PARA EL LOGIN --- */
+            .pass-wrapper {
+                position: relative;
+                width: 100%;
+            }
+
+            .pass-wrapper input {
+                width: 100%;
+                padding-right: 40px; /* Espacio para que el texto no tape el ojo */
+                box-sizing: border-box;
+            }
+
+            .toggle-password {
+                position: absolute;
+                right: 10px;
+                top: 50%;
+                transform: translateY(-50%);
+                cursor: pointer;
+                color: #666;
+                user-select: none; /* Para que no se seleccione como texto */
+            }
+
+            .toggle-password:hover {
+                color: #333;
+            }
+        
+
     </style>
 </head>
 <body>
 
     <div id="login-screen" class="card">
-        <div class="logo">🏦</div>
-        <h2>Acceso Socios</h2>
-        
-        <div class="input-group">
-            <label>Usuario (NSA o Nombre)</label>
-            <input type="text" id="userLogin" class="input-field" placeholder="Ej: 123456 o Juan Perez">
-        </div>
-        
-        <div class="input-group">
-            <label>Contraseña</label>
-            <input type="password" id="passLogin" class="input-field" placeholder="••••••••">
-        </div>
+    <div class="logo">🏦</div>
+    <h2>Acceso Socios</h2>
+    
+    <div class="input-group">
+        <label for="userLogin">Usuario (NSA o Nombre)</label>
+        <input type="text" 
+               id="userLogin" 
+               class="input-field" 
+               placeholder="Ej: 12345 o Juan Perez"
+               oninput="this.value = this.value.toUpperCase()" 
+               onkeypress="verificarEnter(event)">
+    </div>
+    
+    <div class="input-group">
+                <label for="passLogin">Contraseña</label>
+                <div class="pass-wrapper">
+                    <input type="password" 
+                        id="passLogin" 
+                        placeholder="Ingrese su contraseña" 
+                        onkeypress="verificarEnter(event)">
+                    
+                    <span class="toggle-password" onclick="togglePass()" title="Ver contraseña">
+                        <svg id="eye-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                    </span>
+                </div>
+            </div>
 
-        <button class="btn-primary" onclick="iniciarSesion()">Ingresar</button>
-        <div id="loginError" class="error-msg"></div>
+            <button class="btn-primary" onclick="iniciarSesion()">INGRESAR</button>
+            <div id="loginError" class="error-msg"></div>
     </div>
 
     <div id="chat-screen" class="card hidden">
@@ -197,6 +362,30 @@
         html = html.replace(/\n/g, '<br>');
         return html;
     }
+
+    //PARA VER Y OCULTAR CONTRASEÑA
+    // --- 1. FUNCIÓN PARA MOSTRAR/OCULTAR CONTRASEÑA ---
+    function togglePass() {
+        const input = document.getElementById('passLogin');
+        const icon = document.getElementById('eye-icon');
+        
+        if (input.type === "password") {
+            input.type = "text";
+            // Cambiar icono a "ojo tachado" (opcional, o cambiar color)
+            icon.style.stroke = "#0056b3"; // Se pone azul cuando es visible
+        } else {
+            input.type = "password";
+            icon.style.stroke = "currentColor"; // Vuelve al color original
+        }
+    }
+
+    // --- 2. FUNCIÓN PARA DETECTAR LA TECLA ENTER ---
+    function verificarEnter(event) {
+        if (event.key === "Enter") {
+            iniciarSesion();
+        }
+    }
+
 </script>
 </body>
 </html>
