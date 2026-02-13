@@ -77,7 +77,7 @@ if (file_exists($archivoConocimiento)) {
 // ---------------------------------------------------------
 // 5. CONFIGURAR LA IA (GEMINI)
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8'; // 
+$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw'; // 
 
 // UNIFICAMOS EL PROMPT PARA QUE NO SE CONTRADIGA
 $promptSistema = "Eres el Asistente Virtual de la Cooperativa FAP. 
