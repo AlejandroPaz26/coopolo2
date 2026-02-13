@@ -6,6 +6,65 @@
     <title>Cooperativa FAP</title>
     <style>
 
+        /* --- ESTILOS DEL CHAT (CORREGIDOS) --- */
+
+/* Contenedor de los mensajes */
+#cajaChat {
+    height: 400px;
+    overflow-y: auto;
+    padding: 1rem;
+    background: #f9f9f9;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    display: flex;        /* Usamos Flexbox para ordenar burbujas */
+    flex-direction: column; /* Una debajo de otra */
+}
+
+/* Estilo base de CUALQUIER mensaje */
+.msg {
+    padding: 12px 16px;
+    border-radius: 12px;
+    margin-bottom: 10px;
+    max-width: 80%;       /* Que no ocupen todo el ancho */
+    word-wrap: break-word;
+    font-size: 0.95rem;
+    line-height: 1.5;     /* Mejor lectura */
+    
+    /* ESTO ES LA CLAVE PARA QUE NO SE VEA CENTRADO: */
+    text-align: left;     
+}
+
+/* Burbuja del BOT (Gris, alineada a la izquierda) */
+.bot {
+    background-color: #ffffff;
+    color: #333;
+    border: 1px solid #e0e0e0;
+    align-self: flex-start; /* Se pega a la IZQUIERDA del contenedor */
+    border-bottom-left-radius: 2px; /* Efecto visual de "pico" */
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+
+/* Burbuja del USUARIO (Azul, alineada a la derecha) */
+.user {
+    background-color: #21409A; /* Azul FAP */
+    color: white;
+    align-self: flex-end;   /* Se pega a la DERECHA del contenedor */
+    border-bottom-right-radius: 2px; /* Efecto visual de "pico" */
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+}
+
+/* Arreglar las listas para que se vean bien alineadas */
+.msg ul, .msg ol {
+    margin: 5px 0 5px 20px; /* Margen a la izquierda para los bullets */
+    padding: 0;
+}
+
+.msg li {
+    margin-bottom: 4px;
+}
+
+
 
                     /* Estilos generales de la tarjeta */
             .card {
