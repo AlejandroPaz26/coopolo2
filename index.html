@@ -300,8 +300,10 @@
     </div>
 
     <script>
+    // Variables Globales
     let socioIdActual = null;
     let socioNombreActual = null;
+    let historialConversacion = []; // <--- IMPORTANTE: Aquí guardamos la memoria
 
     // --- 1. LOGIN ---
     async function iniciarSesion() {
@@ -323,11 +325,15 @@
                 socioIdActual = data.data.nsa;
                 socioNombreActual = data.data.nombre;
                 
+                // Limpiamos historial al iniciar sesión nueva
+                historialConversacion = []; 
+
                 document.getElementById('login-screen').classList.add('hidden');
                 document.getElementById('chat-screen').classList.remove('hidden');
 
-                // Bienvenida
-                agregarMensaje(`¡Hola ${socioNombreActual}! Bienvenido. ¿En qué puedo ayudarte hoy?`, 'bot');
+                // Mensaje de bienvenida (No lo guardamos en historial para no ensuciar contexto)
+                agregarMensaje(`¡Hola ${socioNombreActual}! Bienvenido. ¿En qué puedo ayudarte hoy?`, 'bot', false);
+            
             } else {
                 errorDiv.textContent = data.message || "Credenciales incorrectas.";
             }
@@ -340,6 +346,7 @@
     function cerrarSesion() {
         socioIdActual = null;
         socioNombreActual = null;
+        historialConversacion = []; // Limpiar memoria
         document.getElementById('cajaChat').innerHTML = ''; 
         document.getElementById('userLogin').value = ''; 
         document.getElementById('passLogin').value = ''; 
@@ -348,102 +355,104 @@
         document.getElementById('login-screen').classList.remove('hidden');
     }
 
-    // --- 2. LÓGICA DEL CHAT ---
+    // --- 2. LÓGICA DEL CHAT CON MEMORIA ---
 
     async function enviar() {
         const input = document.getElementById('mensajeUsuario');
         const texto = input.value.trim();
         if (!texto) return;
 
-        // A. Mostrar mensaje del USUARIO (Burbuja Azul)
+        // A. Mostrar mensaje del USUARIO
         agregarMensaje(texto, 'user');
-        input.value = ''; // Limpiar input
+        input.value = ''; 
 
-        // B. Mostrar "Consultando..." (Burbuja Gris)
-        // Guardamos el ID en una variable para borrarlo luego
+        // B. Mostrar "Escribiendo..." temporalmente
         const idCarga = agregarMensaje('Consultando...', 'bot');
 
         try {
+            // C. Enviar al Backend (CON HISTORIAL)
             const resp = await fetch('chat.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
                     id_socio: socioIdActual, 
-                    pregunta: texto 
+                    pregunta: texto,
+                    historial: historialConversacion // <--- ¡AQUÍ ESTÁ LA CLAVE!
                 })
             });
             const data = await resp.json();
 
-            // C. BORRAR el mensaje "Consultando..."
+            // D. Borrar mensaje de carga
             const mensajeCarga = document.getElementById(idCarga);
-            if (mensajeCarga) {
-                mensajeCarga.remove();
-            }
+            if (mensajeCarga) mensajeCarga.remove();
             
-            // D. Mostrar respuesta del BOT formateada
-            let respuestaFormateada = formatearRespuesta(data.respuesta);
-            agregarMensaje(respuestaFormateada, 'bot', true);
+            // E. Mostrar respuesta del BOT
+            const respuestaLimpia = data.respuesta;
+            const respuestaHTML = formatearRespuesta(respuestaLimpia);
+            agregarMensaje(respuestaHTML, 'bot', true);
+
+            // F. ACTUALIZAR MEMORIA (Guardamos este turno)
+            historialConversacion.push({
+                role: "user",
+                parts: [{ text: texto }]
+            });
+            historialConversacion.push({
+                role: "model",
+                parts: [{ text: respuestaLimpia }] // Guardamos texto limpio, sin HTML
+            });
 
         } catch (e) {
-            // Si falla, avisar en el mismo mensaje de carga
+            console.error(e);
             const mensajeCarga = document.getElementById(idCarga);
-            if (mensajeCarga) {
-                mensajeCarga.textContent = "Error de conexión ❌";
-            }
+            if (mensajeCarga) mensajeCarga.textContent = "Error de conexión ❌";
         }
     }
 
-    // Función auxiliar para dibujar burbujas
+    // --- FUNCIONES AUXILIARES (UI) ---
+
     function agregarMensaje(texto, tipo, esHTML = false) {
         const div = document.createElement('div');
         div.className = `msg ${tipo}`;
-        // Generamos un ID único basado en la hora para poder buscarlo y borrarlo
         div.id = 'msg-' + Date.now() + Math.random(); 
         
         if(esHTML) div.innerHTML = texto; else div.textContent = texto;
         
         const caja = document.getElementById('cajaChat');
         caja.appendChild(div);
-        caja.scrollTop = caja.scrollHeight; // Bajar scroll
-        
-        return div.id; // IMPORTANTE: Devolvemos el ID
+        caja.scrollTop = caja.scrollHeight; 
+        return div.id;
     }
 
-    // Función para convertir Links y Negritas
     function formatearRespuesta(texto) {
-        // 1. Links Markdown [Texto](URL)
+        // Formato Markdown básico
         let html = texto.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
-        // 2. URLs sueltas
         html = html.replace(/(?<!href=")(https?:\/\/[^\s\)]+)/g, '<a href="$1" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
-        // 3. Negritas **texto**
         html = html.replace(/\*\*([^\*]+)\*\*/g, '<b>$1</b>');
-        // 4. Saltos de línea
         html = html.replace(/\n/g, '<br>');
         return html;
     }
 
-    //PARA VER Y OCULTAR CONTRASEÑA
-    // --- 1. FUNCIÓN PARA MOSTRAR/OCULTAR CONTRASEÑA ---
+    // Funciones de Login (Ojo / Enter)
     function togglePass() {
         const input = document.getElementById('passLogin');
         const icon = document.getElementById('eye-icon');
-        
         if (input.type === "password") {
             input.type = "text";
-            // Cambiar icono a "ojo tachado" (opcional, o cambiar color)
-            icon.style.stroke = "#0056b3"; // Se pone azul cuando es visible
+            icon.style.stroke = "#0056b3"; 
         } else {
             input.type = "password";
-            icon.style.stroke = "currentColor"; // Vuelve al color original
+            icon.style.stroke = "currentColor"; 
         }
     }
 
-    // --- 2. FUNCIÓN PARA DETECTAR LA TECLA ENTER ---
     function verificarEnter(event) {
-        if (event.key === "Enter") {
-            iniciarSesion();
-        }
+        if (event.key === "Enter") iniciarSesion();
     }
+    
+    // Detectar Enter también en el chat
+    document.getElementById('mensajeUsuario').addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') enviar();
+    });
 
 </script>
 </body>
