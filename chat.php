@@ -86,7 +86,7 @@ NOTA: Ignora guiones (-) o espacios al contar.";
 // 4. CONFIGURAR LA IA (GEMINI) - PROMPT UNIFICADO
 // ---------------------------------------------------------
 
-$promptSistema = "Eres el Asistente Virtual de la Cooperativa FAP. 
+$promptSistema = "Eres el Asistente Virtual de la Cooperativa Polo Jimenez. 
 Atendiendo al socio: $nombreSocio.
 
 DATOS FINANCIEROS (Solo lectura):
