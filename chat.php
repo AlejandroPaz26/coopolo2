@@ -198,7 +198,7 @@ REGLAS:
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw'; // <--- ¡VERIFICA QUE TU API KEY ESTÉ AQUÍ!
+$apiKey = 'AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8'; // <--- ¡VERIFICA QUE TU API KEY ESTÉ AQUÍ!
 
 // Solo UNA llamada, pasando el historial
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
