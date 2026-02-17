@@ -27,7 +27,7 @@ $password_md5 = md5($password);
 $sql = "SELECT C_SOCIO, NOMBRESCOMPLETOS, CORREO 
         FROM WEBLOGIN 
         WHERE C_SOCIO = :nsa 
-        AND CLAVE = :clave_md5 
+        AND CLAVE = :clave_md5
         AND ESTADO = '1'";
 
 $stid = oci_parse($conn, $sql);

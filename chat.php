@@ -1,8 +1,7 @@
-
 <?php
-// chat.php - VERSIÓN FINAL CORREGIDA (PROXY + HISTORIAL + SLOT FILLING)
+// chat.php - VERSIÓN FINAL CORREGIDA (PROXY + HISTORIAL + SLOT FILLING + ACTUALIZACIÓN DATOS + CLAVE)
 
-require 'db.php'; 
+require 'db.php';
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -10,7 +9,7 @@ header("Access-Control-Allow-Methods: POST");
 
 // 1. Recibir datos del Frontend
 $input = json_decode(file_get_contents('php://input'), true);
-$id_socio = $input['id_socio'] ?? ''; 
+$id_socio = $input['id_socio'] ?? '';
 $preguntaUser = $input['pregunta'] ?? '';
 $historial = $input['historial'] ?? []; // Recibimos el historial
 
@@ -24,15 +23,24 @@ if(empty($id_socio) || empty($preguntaUser)) {
 // 2. RECUPERAR DATOS DE ORACLE (LECTURA)
 // ---------------------------------------------------------
 
-// A. Obtener Nombre
-$sql = "SELECT NOMBRESCOMPLETOS FROM WEBLOGIN WHERE C_SOCIO = :nsa";
+// A. Obtener Nombre y Datos de Contacto
+$sql = "SELECT NOMBRESCOMPLETOS, NUMERODOCUMENTOID, CORREO, TELEFONO
+        FROM WEBLOGIN WHERE C_SOCIO = :nsa AND ROWNUM=1";
 $stid = oci_parse($conn, $sql);
 oci_bind_by_name($stid, ":nsa", $id_socio);
 oci_execute($stid);
 
+// Valores por defecto
 $nombreSocio = "Socio";
-if ($row = oci_fetch_array($stid, OCI_ASSOC)) {
-    $nombreSocio = $row['NOMBRESCOMPLETOS']; 
+$dniDb       = $id_socio;
+$correoDb    = "No registrado";
+$telfDb      = "No registrado";
+
+if ($row = oci_fetch_array($stid, OCI_ASSOC + OCI_RETURN_NULLS)) {
+    $nombreSocio = $row['NOMBRESCOMPLETOS'];
+    $dniDb       = $row['NUMERODOCUMENTOID'] ?? $id_socio;
+    $correoDb    = $row['CORREO'] ?? "No registrado";
+    $telfDb      = $row['TELEFONO'] ?? "No registrado";
 }
 oci_free_statement($stid);
 
@@ -54,25 +62,21 @@ if (@oci_execute($stidEC)) {
 }
 oci_free_statement($stidEC);
 
-// NO CERRAMOS LA CONEXIÓN AÚN (Se necesita para guardar al final)
-
 // ---------------------------------------------------------
 // 3. PREPARAR INFORMACIÓN DE CONTEXTO
 // ---------------------------------------------------------
 
 $linkReporte = "reporte.php?nsa=" . $id_socio;
-
 $archivoConocimiento = 'conocimiento.txt';
 $textoPoliticas = file_exists($archivoConocimiento) ? file_get_contents($archivoConocimiento) : "No hay políticas cargadas.";
 
 $infoBancos = "CÓDIGOS BANCOS: BBVA=1, Scotiabank=2, BCP=3, Nación=4, Interbank=9, BanBif=21, Pichincha=25";
 $infoPrestamos = "CÓDIGOS PRÉSTAMOS: Mype=17, Vehicular=19, Hipotecario=15, Navideño=995, Auxilio=500. (Si no especifica, asume 17).";
 
-
 $reglasBancos = "REGLAS DE VALIDACIÓN DE CUENTAS (Dígitos):
-- CCI (Cualquier Banco): SIEMPRE son 20 dígitos.
+- Si el usuario elige el banco BBVA pide numero de cuenta de 18 digitos
+- CCI (Cualquier Banco que no sea BBVA siempre pide CCI ): SIEMPRE son 20 dígitos.
 - BCP: Cuenta de Ahorros son 13 o 14 dígitos.
-- BBVA: Cuenta es de 18 dígitos.
 - Interbank: Cuenta es de 13 dígitos.
 - Scotiabank: Cuenta es de 10 dígitos.
 - Banco de la Nación: Cuenta es de 10 u 11 dígitos.
@@ -89,41 +93,88 @@ DATOS FINANCIEROS (Solo lectura):
 - Aportes: S/ $saldoAportes | Deuda: S/ $deudaTotal | Fondo: S/ $fondoRetiro
 - PDF: $linkReporte
 
-TU OBJETIVO PRINCIPAL: Registrar una solicitud de préstamo (Slot Filling).
-DATOS NECESARIOS (5):
-1. Tipo ($infoPrestamos).
-2. Monto.
-3. Celular.
-4. Correo.
-5. Banco y Cuenta ($infoBancos).
+DATOS DE CONTACTO REGISTRADOS (¡ÚSALOS, NO LOS PIDAS!):
+- DNI: $dniDb
+- Correo: $correoDb
+- Celular: $telfDb
+
+TU OBJETIVO PRINCIPAL: Atender solicitudes, actualizar datos, aclarar consultas, gestionar préstamos.
+
+MODO 4: ACTUALIZACIÓN DE DATOS
+- Si el usuario dice 'mi nuevo correo es...' o 'cambié de celular...', O si durante una solicitud de préstamo te da un dato diferente al registrado.
+- GENERA ESTE JSON para guardar el cambio:
+```json
+{ \"accion\": \"ACTUALIZAR_DATOS\", \"nuevo_correo\": \"...\", \"nuevo_celular\": \"...\" }
+
+```
+
+(Si solo cambia uno, pon null en el otro).
+
+MODO 5: CAMBIO DE CONTRASEÑA (SECURE FLOW)
+Si el usuario pide cambiar contraseña:
+PASO 1: Pregunta 'Por favor ingresa tu nueva contraseña'.
+PASO 2: Cuando recibas la contraseña, GENERA ESTE JSON:
+
+```json
+{ \"accion\": \"CAMBIAR_PASSWORD\", \"nueva_clave\": \"...\" }
+
+```
+
+
+
+    MODO 6: SOLICITUD DE PRÉSTAMO
+    DATOS NECESARIOS (5):
+    1. Tipo ($infoPrestamos).
+    2. Monto.
+    3. Celular.
+    4. Correo.
+    5. Banco y Cuenta ($infoBancos).
+
+    REGLAS DE VALIDACIÓN BANCARIA (CRÍTICO):
+    $reglasBancos
+
+    INSTRUCCIONES DE FLUJO:
+    1. Revisa el historial.
+    2. ASUME automáticamente su Correo ($correoDb) y Celular ($telfDb).
+    3. IMPORTANTE: NO ASUMAS EL TIPO DE PRÉSTAMO. Si el usuario no lo dice explícitamente (ej: 'quiero un vehicular'), DEBES PREGUNTAR: '¿Qué tipo de préstamo deseas? (Mype, Vehicular, Hipotecario, etc.)'.
+    4. Si faltan datos, pídelos uno por uno.
+    
+
 
 REGLAS DE VALIDACIÓN BANCARIA (CRÍTICO):
 $reglasBancos
 
 INSTRUCCIONES DE FLUJO:
-1. Revisa el historial.
-2. Si faltan datos, pídelos uno por uno.
-3. CUANDO EL USUARIO TE DE SU CUENTA:
-   - Verifica si cumple la longitud según el Banco elegido (Reglas de arriba).
-   - Si la longitud es INCORRECTA, responde: 'El número de cuenta para [Banco] debe tener [X] dígitos. Por favor verifícalo'.
-   - NO GENERES EL JSON si la cuenta no es válida.
 
-INSTRUCCIONES DE MEMORIA Y FLUJO:
-1. Revisa el historial de la conversación.
-2. NO pidas datos que el usuario ya te dio.
-3. SI FALTAN DATOS: Pide SOLO EL SIGUIENTE dato que falte. ¡Pregunta UNO por UNO!
-4. Si el usuario te da varios datos a la vez, procésalos y pide solo lo que falte.
+1. Revisa el historial.
+2. Si el usuario pide préstamo, ASUME automáticamente su Correo ($correoDb) y Celular ($telfDb) para llenar el formulario. NO PREGUNTES POR ELLOS a menos que estén vacíos.
+3. Si faltan datos, pídelos uno por uno.
+4. CUANDO EL USUARIO TE DE SU CUENTA:
+* Verifica si cumple la longitud según el Banco elegido (Reglas de arriba).
+* Si la longitud es INCORRECTA, responde: 'El número de cuenta para [Banco] debe tener [X] dígitos. Por favor verifícalo'.
+* NO GENERES EL JSON si la cuenta no es válida.
+
+
+
+IMPORTANTE:
+Si vas a pedir la contraseña, añade al final de tu respuesta: [ACTIVAR_MODO_SECRETO].
+Si ya terminaste el cambio de clave, añade: [DESACTIVAR_MODO_SECRETO].
 
 MODOS DE RESPUESTA:
-
 MODO 1: CONSULTAS GENERALES
-- Si piden saldo, da los datos financieros.
-- Si piden reporte, da el link: [Descargar PDF]($linkReporte).
-- Dudas generales: Usa $textoPoliticas.
+
+* Si piden saldo, da los datos financieros.
+* Si piden reporte, da el link: [Descargar PDF]().
+* Dudas generales: Usa $textoPoliticas.
 
 MODO 2: SOLICITUD DE PRÉSTAMO
-- Usa las listas: $infoPrestamos y $infoBancos.
-- Cuando (Y SOLO CUANDO) tengas LOS 5 DATOS COMPLETOS, genera SOLO este JSON:
+
+TIENES QUE HACER LA PREGUNTA DEL CAMPO Y ESPERAR A QUE RESPONDA PARA CONTINUAR CON LA SIGUIENTE PREGUNTA
+
+* Usa las listas: $infoPrestamos y $infoBancos.
+* Haz las preguntas una por una para completar los campos
+* Cuando (Y SOLO CUANDO) tengas LOS 5 DATOS COMPLETOS, genera SOLO este JSON:
+
 ```json
 {
   \"accion\": \"REGISTRAR_SOLICITUD\",
@@ -147,7 +198,7 @@ REGLAS:
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyCXGWtd4_z10v4k6t7GiHuP_D96PZlBq9w'; // <--- ¡TU API KEY!
+$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw'; // <--- ¡VERIFICA QUE TU API KEY ESTÉ AQUÍ!
 
 // Solo UNA llamada, pasando el historial
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
@@ -156,20 +207,84 @@ $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $histo
 // 6. INTERCEPTAR JSON Y GUARDAR (SLOT FILLING)
 // ---------------------------------------------------------
 
-// Buscamos si la IA nos mandó el JSON oculto (usando triple comilla invertida)
-preg_match('/`json\s*(\{.*?\})\s*`/s', $respuestaFinal, $matches);
+$respuestaRaw = $respuestaFinal; // Guardamos la respuesta original
+$uiAction = null; // Variable para decirle al Frontend qué hacer
+
+// A. Detectamos si Gemini pide activar/desactivar el modo secreto
+if (strpos($respuestaRaw, '[ACTIVAR_MODO_SECRETO]') !== false) {
+$uiAction = "ACTIVAR_PASSWORD";
+$respuestaFinal = str_replace('[ACTIVAR_MODO_SECRETO]', '', $respuestaFinal);
+}
+if (strpos($respuestaRaw, '[DESACTIVAR_MODO_SECRETO]') !== false) {
+$uiAction = "DESACTIVAR_PASSWORD";
+$respuestaFinal = str_replace('[DESACTIVAR_MODO_SECRETO]', '', $respuestaFinal);
+}
+
+// B. Detectamos JSON de Acciones
+preg_match('/`json\s*(\{.*?\})\s*`/s', $respuestaRaw, $matches);
 $jsonDetectado = null;
 
 if (!empty($matches[1])) {
 $jsonDetectado = json_decode($matches[1], true);
 } else {
 // Intento secundario por si la IA olvidó el markdown
-$jsonDetectado = json_decode($respuestaFinal, true);
+$jsonDetectado = json_decode($respuestaRaw, true);
 }
 
-// SI ENCUENTRA EL JSON DE REGISTRO, GUARDAMOS EN ORACLE
-// SI ENCUENTRA EL JSON DE REGISTRO, GUARDAMOS EN ORACLE
-if ($jsonDetectado && isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_SOLICITUD') {
+// PROCESAR ACCIONES DEL JSON
+if ($jsonDetectado) {
+
+
+// --- CASO 1: ACTUALIZAR DATOS DE CONTACTO ---
+if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'ACTUALIZAR_DATOS') {
+    $nCorreo = $jsonDetectado['nuevo_correo'] ?? $correoDb;
+    $nCelular = $jsonDetectado['nuevo_celular'] ?? $telfDb;
+
+    // SQL Update
+    $sqlUpd = "UPDATE WEBLOGIN SET CORREO = :mail, TELEFONO = :telf WHERE C_SOCIO = :id"; // Asegúrate de que la columna sea CORREO
+    $stmt = oci_parse($conn, $sqlUpd);
+    oci_bind_by_name($stmt, ":mail", $nCorreo);
+    oci_bind_by_name($stmt, ":telf", $nCelular);
+    oci_bind_by_name($stmt, ":id", $id_socio);
+
+    if (@oci_execute($stmt)) {
+        $respuestaFinal = "✅ He actualizado tus datos correctamente.\nCorreo: $nCorreo\nCelular: $nCelular\n¿En qué más te ayudo?";
+    } else {
+        $e = oci_error($stmt);
+        $respuestaFinal = "❌ Tuve un problema técnico actualizando tus datos: " . $e['message'];
+    }
+}
+
+// --- CASO 2: CAMBIAR CONTRASEÑA (CON MD5) ---
+    if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'CAMBIAR_PASSWORD') {
+        $nuevaClave = $jsonDetectado['nueva_clave'];
+
+        // 1. CONVERTIR A MD5 (Crucial para que funcione el Login)
+        // Convertimos "hola123" -> "c6c...98"
+        $claveHash = md5($nuevaClave); 
+
+        // 2. ACTUALIZAR EN ORACLE
+        // Usamos la columna CLAVE (que corregimos antes)
+        $sqlPass = "UPDATE WEBLOGIN SET CLAVE = :pass WHERE C_SOCIO = :id"; 
+
+        $stmt = oci_parse($conn, $sqlPass);
+        
+        // ¡OJO AQUÍ! Enviamos $claveHash (encriptada), NO $nuevaClave (texto plano)
+        oci_bind_by_name($stmt, ":pass", $claveHash); 
+        oci_bind_by_name($stmt, ":id", $id_socio);
+
+        if (@oci_execute($stmt)) {
+            $respuestaFinal = "🔒 **¡Contraseña Actualizada!**\nYa puedes usar tu nueva clave para ingresar la próxima vez.";
+            $uiAction = "DESACTIVAR_PASSWORD"; 
+        } else {
+            $e = oci_error($stmt);
+            $respuestaFinal = "❌ Error al cambiar contraseña: " . $e['message'];
+            $uiAction = "DESACTIVAR_PASSWORD";
+        }
+    }
+
+// --- CASO 3: REGISTRAR SOLICITUD ---
+if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_SOLICITUD') {
 
     // Preparar variables
     $tipoSolicitud = $jsonDetectado['codigo_solicitud'];
@@ -178,14 +293,14 @@ if ($jsonDetectado && isset($jsonDetectado['accion']) && $jsonDetectado['accion'
     $correo        = substr($jsonDetectado['correo'], 0, 100);
     $tipoBanco     = $jsonDetectado['codigo_banco'];
     $numCuenta     = substr($jsonDetectado['cuenta_bancaria'], 0, 21);
-    
-    // Variables por defecto
-    $tipoPrestamo = 1; 
-    $periodo      = date("Y");
-    $estado       = '1'; 
-    $usuarioSys   = 'VIRTUAL'; // Usuario que registra (Hardcodeado)
 
-    // SQL Insert CORREGIDO: Cambiamos USUARIO por CODIGOUSUARIO
+    // Variables por defecto
+    $tipoPrestamo = 1;
+    $periodo      = date("Y");
+    $estado       = '1';
+    $usuarioSys   = 'VIRTUAL';
+
+    // SQL Insert CORREGIDO
     $sqlInsert = "INSERT INTO SOLICITUDVIRTUAL (
                     ID, CIP, NOMBRECOMPLETO, NUMERODOCUMENTO, 
                     TIPOSOLICITUD, TIPOPRESTAMO, MONTOSOLICITADO, 
@@ -201,10 +316,10 @@ if ($jsonDetectado && isset($jsonDetectado['accion']) && $jsonDetectado['accion'
 
     $stmt = oci_parse($conn, $sqlInsert);
 
-    // Asignar valores (Bindings)
+    // Asignar valores
     oci_bind_by_name($stmt, ":cip", $id_socio);
     oci_bind_by_name($stmt, ":nombre", $nombreSocio);
-    oci_bind_by_name($stmt, ":dni", $id_socio); 
+    oci_bind_by_name($stmt, ":dni", $dniDb); // Usar DNI de la BD
     oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
     oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
     oci_bind_by_name($stmt, ":monto", $monto);
@@ -214,22 +329,24 @@ if ($jsonDetectado && isset($jsonDetectado['accion']) && $jsonDetectado['accion'
     oci_bind_by_name($stmt, ":numcuenta", $numCuenta);
     oci_bind_by_name($stmt, ":estado", $estado);
     oci_bind_by_name($stmt, ":periodo", $periodo);
-    oci_bind_by_name($stmt, ":usersys", $usuarioSys); // Ahora va a CODIGOUSUARIO
+    oci_bind_by_name($stmt, ":usersys", $usuarioSys);
 
     // Ejecutar
     if (@oci_execute($stmt)) {
-        // ÉXITO
         $respuestaFinal = "✅ **¡Solicitud Registrada con Éxito!**\n\n" .
                           "Monto: S/ " . number_format($monto, 2) . "\n" .
                           "Banco: " . $jsonDetectado['nombre_banco'] . "\n" .
                           "Cuenta: $numCuenta\n\n" .
                           "Tu sectorista te contactará al $celular para confirmar.";
     } else {
-        // ERROR
         $e = oci_error($stmt);
         $respuestaFinal = "❌ Error al guardar: " . $e['message'];
     }
     oci_free_statement($stmt);
+}
+
+
+
 }
 
 // ---------------------------------------------------------
@@ -239,7 +356,10 @@ if ($jsonDetectado && isset($jsonDetectado['accion']) && $jsonDetectado['accion'
 oci_close($conn);
 
 // Devolver respuesta al HTML
-echo json_encode(["respuesta" => $respuestaFinal]);
+echo json_encode([
+"respuesta" => $respuestaFinal,
+"ui_action" => $uiAction
+]);
 
 // ---------------------------------------------------------
 // FUNCIÓN CURL (CON SOPORTE DE HISTORIAL + PROXY)
@@ -267,7 +387,7 @@ if (!empty($historialPrevio)) {
     foreach ($historialPrevio as $msg) {
         if (isset($msg['role']) && isset($msg['parts'][0]['text'])) {
             $contents[] = [
-                "role" => $msg['role'], 
+                "role" => $msg['role'],
                 "parts" => [["text" => $msg['parts'][0]['text']]]
             ];
         }
@@ -289,7 +409,7 @@ curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
 
 // PROXY (ACTIVO PARA LA FAP)
-curl_setopt($ch, CURLOPT_PROXY, '192.168.10.250:8080'); 
+curl_setopt($ch, CURLOPT_PROXY, '192.168.10.250:8080');
 curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
 
 $response = curl_exec($ch);
@@ -307,4 +427,3 @@ return $json['candidates'][0]['content']['parts'][0]['text'] ?? "Error API: " . 
 
 }
 ?>
-
