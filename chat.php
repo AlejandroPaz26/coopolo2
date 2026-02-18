@@ -24,7 +24,7 @@ if(empty($id_socio) || empty($preguntaUser)) {
 // ---------------------------------------------------------
 
 // A. Obtener Nombre y Datos de Contacto
-$sql = "SELECT NOMBRESCOMPLETOS, NUMERODOCUMENTOID, CORREO, TELEFONO
+$sql = "SELECT NOMBRESCOMPLETOS, NUMERODOCUMENTOID, CORREO, TELEFONO, AREA
         FROM WEBLOGIN WHERE C_SOCIO = :nsa AND ROWNUM=1";
 $stid = oci_parse($conn, $sql);
 oci_bind_by_name($stid, ":nsa", $id_socio);
@@ -35,12 +35,14 @@ $nombreSocio = "Socio";
 $dniDb       = $id_socio;
 $correoDb    = "No registrado";
 $telfDb      = "No registrado";
+$areaDb      = null;
 
 if ($row = oci_fetch_array($stid, OCI_ASSOC + OCI_RETURN_NULLS)) {
     $nombreSocio = $row['NOMBRESCOMPLETOS'];
     $dniDb       = $row['NUMERODOCUMENTOID'] ?? $id_socio;
     $correoDb    = $row['CORREO'] ?? "No registrado";
     $telfDb      = $row['TELEFONO'] ?? "No registrado";
+    $areaDb      = $row['AREA'];
 }
 oci_free_statement($stid);
 
@@ -48,6 +50,37 @@ oci_free_statement($stid);
 $saldoAportes = "0.00";
 $deudaTotal   = "0.00";
 $fondoRetiro  = "0.00";
+
+//-----OBTENER LISTA DE DELEGADOS --------
+$textoDelegados = "No se encontraron delegados asignados a tu área actualmente.";
+
+if ($areaDb !== null) {
+    // Buscamos todos los delegados que compartan la misma AREA
+    $sqlDelegados = "SELECT NOMBRECOMPLETO, CELULAR, SIGLA, UNIDAD 
+                     FROM VHD_DELEGADOS 
+                     WHERE AREA = :area";
+    $stidDel = oci_parse($conn, $sqlDelegados);
+    oci_bind_by_name($stidDel, ":area", $areaDb);
+    
+    $listaDelegados = [];
+    if (@oci_execute($stidDel)) {
+        while ($rowDel = oci_fetch_array($stidDel, OCI_ASSOC + OCI_RETURN_NULLS)) {
+            $nomDel = $rowDel['NOMBRECOMPLETO'];
+            $celDel = $rowDel['CELULAR'] ?? 'Sin celular';
+            $siglaDel = $rowDel['SIGLA'] ?? 'Sin sigla';
+            
+            // Damos formato a cada delegado: "- JUAN PEREZ (SIGLA) - Cel: 999..."
+            $listaDelegados[] = "- $nomDel ($siglaDel) - Cel: $celDel";
+        }
+    }
+    oci_free_statement($stidDel);
+    
+    if (!empty($listaDelegados)) {
+        // Unimos la lista con saltos de línea
+        $textoDelegados = implode("\n", $listaDelegados);
+    }
+}
+
 
 $sqlEC = "SELECT C_APORTE, C_DEUDAAPORTE, C_FONDO FROM EC_BASE WHERE C_SOCIO = :nsa";
 $stidEC = oci_parse($conn, $sqlEC);
@@ -89,6 +122,17 @@ NOTA: Ignora guiones (-) o espacios al contar.";
 $promptSistema = "Eres el Asistente Virtual de la Cooperativa Polo Jimenez. 
 Atendiendo al socio: $nombreSocio.
 
+AL INICIO DE LA CONVERSACION NO DES NINGUNA INFORMACION A MENOS QUE TE LA PREGUNTEN O PIDAN
+
+DATOS DE CONTACTO REGISTRADOS  :
+- DNI: $dniDb
+- Correo: $correoDb
+- Celular: $telfDb
+- Área Asignada: $areaDb
+
+DELEGADOS ASIGNADOS AL SOCIO:
+$textoDelegados
+
 DATOS FINANCIEROS (Solo lectura):
 - Aportes: S/ $saldoAportes | Deuda: S/ $deudaTotal | Fondo: S/ $fondoRetiro
 - PDF: $linkReporte
@@ -110,10 +154,35 @@ MODO 4: ACTUALIZACIÓN DE DATOS
 
 (Si solo cambia uno, pon null en el otro).
 
-MODO 5: CAMBIO DE CONTRASEÑA (SECURE FLOW)
-Si el usuario pide cambiar contraseña:
-PASO 1: Pregunta 'Por favor ingresa tu nueva contraseña'.
-PASO 2: Cuando recibas la contraseña, GENERA ESTE JSON:
+MODO 5: CAMBIO DE CONTRASEÑA (SECURE FLOW - VALIDACIÓN DOBLE)
+Este proceso requiere 3 pasos estrictos. NO te saltes ninguno.
+
+PASO 1: Inicio
+- Si el usuario pide cambiar contraseña, responde: \"Por favor, ingresa tu **nueva contraseña**.\"
+- Añade al final: [ACTIVAR_MODO_SECRETO]
+
+PASO 2: Validación de Longitud y Confirmación
+- Cuando el usuario envíe la nueva contraseña (Clave_A).
+- CUENTA LOS CARACTERES DE Clave_A.
+- SI NO TIENE 6 CARACTERES EXACTOS:
+  Responde: \"❌ La contraseña debe tener exactamente 6 caracteres (ni más, ni menos). Por favor ingresa una nueva.\".
+  Añade: [ACTIVAR_MODO_SECRETO] (Mantén el modo secreto para que reintente).
+- SI TIENE 6 CARACTERES:
+  Responde: \"Perfecto. Ahora, por favor **confirma tu contraseña** escribiéndola nuevamente.\".
+  Añade: [ACTIVAR_MODO_SECRETO]
+
+PASO 3: Validación y Guardado
+- Cuando el usuario envíe la confirmación (llamémosla Clave_B).
+- COMPARA Clave_A (del turno anterior) con Clave_B (actual).
+- SI SON IGUALES:
+  Genera el JSON: { \"accion\": \"CAMBIAR_PASSWORD\", \"nueva_clave\": \"Clave_B\" }
+  (El sistema se encargará de confirmar).
+- SI SON DIFERENTES:
+  Responde: \"❌ Las contraseñas no coinciden. Por favor inicia el proceso de cambio de clave nuevamente.\".
+  Añade al final: [DESACTIVAR_MODO_SECRETO]
+
+
+
 
 ```json
 { \"accion\": \"CAMBIAR_PASSWORD\", \"nueva_clave\": \"...\" }
@@ -139,6 +208,14 @@ PASO 2: Cuando recibas la contraseña, GENERA ESTE JSON:
     3. IMPORTANTE: NO ASUMAS EL TIPO DE PRÉSTAMO. Si el usuario no lo dice explícitamente (ej: 'quiero un vehicular'), DEBES PREGUNTAR: '¿Qué tipo de préstamo deseas? (Mype, Vehicular, Hipotecario, etc.)'.
     4. Si faltan datos, pídelos uno por uno.
     
+    MODO 7: CONSULTA DE DELEGADOS
+- Si el usuario pregunta \"quién es mi delegado\" \"con quién me comunico de mi área\" \"representantes\", etc.
+- Responde de manera servicial mostrando la lista de sus delegados:
+
+$textoDelegados
+-NO ES NECESARIO DAR EL CODIGO DE AREA, LOS USUARIOS NO SABEN PARA QUE ES
+- NO te inventes nombres. Usa solo los de la lista.
+-ORDENA LA LISTA DE DELEGADOS EN NUMEROS
 
 
 REGLAS DE VALIDACIÓN BANCARIA (CRÍTICO):
