@@ -235,7 +235,7 @@ MODO 8: RIFAS
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyA3zTlVYT9FbzueiL4dPz-yqAt3RbiAX8k';
+$apiKey = 'AIzaSyCXGWtd4_z10v4k6t7GiHuP_D96PZlBq9w';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------
