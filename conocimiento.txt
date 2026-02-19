@@ -3048,6 +3048,7 @@ las que el deudor pueda mantener obligaciones; procurando en todo momento de que
 el socio pueda disminuir sus deudas en el sistema financiero y a la vez disminuir el 
 número de entidades financieras que hace uso de líneas de crédito que le han 
 otorgado. 
+
 Artículo 13°.- TIPOS DE CRÉDITOS: 
 Créditos Directos: Estos créditos se clasifican en: 
 A. Crédito Ordinario. 
@@ -3058,9 +3059,10 @@ E. Crédito Administrativo
 F. Crédito PYME 
 G. Crédito Educativo. 
 H. Crédito Coopolito 
-I. 
-Crédito Vehicular con garantía mobiliaria 
+I. Crédito Vehicular con garantía mobiliaria 
 J. Crédito con garantía Hipotecaria 
+
+
 A. CRÉDITO ORDINARIO 
 Crédito de libre disponibilidad a mediano plazo orientado a satisfacer las necesidades 
 personales de los Socios, se otorga hasta 05 veces los aportes que los Socios 
