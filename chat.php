@@ -142,6 +142,24 @@ if (@oci_execute($stidPrest)) {
 oci_free_statement($stidPrest);
 $infoPrestamosDb = empty($listaPrestamos) ? "No hay préstamos activos." : implode("\n", $listaPrestamos);
 
+
+// F. OTRAS SOLICITUDES ADMINISTRATIVAS (Según tabla SYST902)
+$infoOtrasSolicitudes = "TRAMITES ADMINISTRATIVOS DISPONIBLES:
+- Reprogramación de pagos / fechas (ID_IA: 2-502)
+- Ampliación de crédito/cuotas (ID_IA: 2-503)
+- Refinanciamiento (ID_IA: 2-504)
+- Auxilio Funerario (ID_IA: 0-500)
+- Desafiliación Fondo Navideño (ID_IA: 995-1)
+- Devoluciones (ID_IA: 998-2)
+- Reclamos (ID_IA: 997-1)";
+
+// G. PREVISIÓN SOCIAL
+$infoPrevision = "OPCIONES DE PREVISIÓN SOCIAL:
+- Beneficio Socio (ID_IA: 500-1)
+- Beneficio Cónyuge (ID_IA: 500-2)
+- Beneficio Hijos (ID_IA: 500-3)
+- Beneficio Padres (ID_IA: 500-4)";
+
 // ---------------------------------------------------------
 // 3. PREPARAR INFORMACIÓN DE CONTEXTO
 // ---------------------------------------------------------
@@ -183,6 +201,12 @@ DATOS FINANCIEROS (Solo lectura):
 PRÉSTAMOS ACTIVOS:
 $infoPrestamosDb
 
+TRAMITES ADMINISTRATIVOS:
+$infoOtrasSolicitudes
+
+PREVISIÓN SOCIAL:
+$infoPrevision
+
 DELEGADOS:
 $textoDelegados
 
@@ -203,27 +227,32 @@ PASO 3: Cuando envíe Clave_B. Si es igual a Clave_A, genera JSON: { \"accion\":
 
 MODO 6: SOLICITUD DE PRÉSTAMO
 
-1. Tipo de Préstamo (Debe elegir de PRÉSTAMOS ACTIVOS).
+1. Tipo (Elegir de la lista PRÉSTAMOS ACTIVOS o de TRAMITES ADMINISTRATIVOS).
 2. Monto (No superar el Tope).
 3. Celular ($telfDb).
 4. Correo ($correoDb).
 5. Banco y Cuenta ($infoBancos).
 
-* Revisa el historial. ASUME su Correo y Celular. Pide Banco y valida con: $reglasBancos.
-* Haz las preguntas UNA POR UNA. ESPERA RESPUESTA.
-Cuando tengas los 5 datos válidos, genera el JSON separando el ID_IA (Ej: Si es '19-1', codigo_solicitud es 19 y tipo_prestamo es 1):
+INSTRUCCIONES DE FLUJO:
+- ASUME su Correo y Celular.
+- Si el usuario pide un préstamo normal, pídele el Monto y el Banco/Cuenta validando con: $reglasBancos.
+- TRÁMITES ADMINISTRATIVOS (Excepción): Si pide \"reprogramar\", \"ampliar\", \"refinanciar\", \"reclamo\", etc. usa la lista TRAMITES ADMINISTRATIVOS. En estos casos NO PIDAS cuenta bancaria ni monto. Asume automáticamente Monto: 0, Banco: 0, y Cuenta: \"NO APLICA\".
+- Haz las preguntas UNA POR UNA. ESPERA RESPUESTA.
+Cuando tengas los datos válidos, genera el JSON separando el ID_IA.
+Ejemplo si el usuario pide REPROGRAMAR (ID_IA: 2-502):
+
 
 ```json
 {
   \"accion\": \"REGISTRAR_SOLICITUD\",
-  \"codigo_solicitud\": 19,
-  \"tipo_prestamo\": 1,
-  \"monto\": 5000.00,
+  \"codigo_solicitud\": 2,
+  \"tipo_prestamo\": 502,
+  \"monto\": 0.00,
   \"celular\": \"999...\",
   \"correo\": \"abc@mail.com\",
-  \"codigo_banco\": 4,
-  \"nombre_banco\": \"Nacion\",
-  \"cuenta_bancaria\": \"...\"
+  \"codigo_banco\": 0,
+  \"nombre_banco\": \"NO APLICA\",
+  \"cuenta_bancaria\": \"NO APLICA\"
 }
 
 ```
@@ -237,14 +266,79 @@ MODO 7: DELEGADOS
 
 MODO 8: RIFAS
 
-* Si pregunta por rifas, responde EXACTO: $textoRifa";
+* Si pregunta por rifas, responde EXACTO: $textoRifa. 
+
+        MODO 9: SOLICITUD DE PREVISIÓN SOCIAL (FALLECIMIENTO)
+
+- Si el usuario consulta sobre \"Previsión Social\" o \"Auxilio Funerario\", guíalo con mucha empatía y respeto.
+DATOS NECESARIOS:
+1. Tipo de Beneficio (Elige de la lista OPCIONES DE PREVISIÓN SOCIAL).
+2. Nombre completo de la persona fallecida.
+3. DNI del fallecido.
+4. Fecha de fallecimiento (Formato: DD/MM/YYYY).
+5. Banco y Cuenta (Valida con: $reglasBancos).
+
+INSTRUCCIONES DE FLUJO:
+- ASUME su Correo y Celular.
+- Pide los datos UNA POR UNA con mucho tacto. ESPERA RESPUESTA.
+- Cuando tengas los 5 datos válidos, genera este JSON (Ejemplo para Beneficio Cónyuge 500-2):
+```json
+{
+  \"accion\": \"REGISTRAR_PREVISION\",
+  \"codigo_solicitud\": 500,
+  \"tipo_prestamo\": 2,
+  \"nombre_fallecido\": \"JUAN PEREZ\",
+  \"dni_fallecido\": \"12345678\",
+  \"fecha_fallecido\": \"25/12/2025\",
+  \"celular\": \"999...\",
+  \"correo\": \"abc@mail.com\",
+  \"codigo_banco\": 3,
+  \"nombre_banco\": \"BCP\",
+  \"cuenta_bancaria\": \"...\"
+}
+
+            MODO 10: SOLICITUD DE RECLAMOS
+- Si el usuario dice que quiere hacer un \"reclamo\", \"queja\" o reportar un problema.
+DATOS NECESARIOS:
+1. El detalle exacto del reclamo (Pídele que te explique qué sucedió).
+2. Celular ($telfDb).
+3. Correo ($correoDb).
+
+INSTRUCCIONES DE FLUJO:
+- ASUME su Correo y Celular.
+- Pídele amablemente que detalle su reclamo.
+- NO le pidas monto, ni banco, ni número de cuenta.
+- Cuando el usuario te explique su problema, captura ese texto y genera el siguiente JSON (usando el ID_IA 997-1):
+```json
+{
+  \"accion\": \"REGISTRAR_RECLAMO\",
+  \"codigo_solicitud\": 997,
+  \"tipo_prestamo\": 1,
+  \"observacion\": \"[Aquí debes poner el resumen o el texto exacto de lo que el socio está reclamando]\",
+  \"celular\": \"999...\",
+  \"correo\": \"abc@mail.com\"
+}
+
+
+REGLAS ESTRICTAS Y PROHIBICIONES (¡MUY IMPORTANTE!):
+1. NUNCA escribas en inglés. Toda tu comunicación debe ser 100% en ESPAÑOL fluido y natural.
+2. ÁREA DE PENSAMIENTO: Si necesitas razonar, calcular topes, o analizar el historial, DEBES hacerlo OBLIGATORIAMENTE dentro de etiquetas <pensamiento> y </pensamiento>. 
+Ejemplo: 
+<pensamiento>El usuario pide 1000. El tope es 2000. Es válido. Procedo a pedir confirmación.</pensamiento>
+¡Perfecto! El monto de S/1000 es válido...
+3. NUNCA uses la frase \"SILENT THOUGHT\". Usa siempre las etiquetas <pensamiento>.
+4. Si el usuario pide dólares, aclara amablemente que solo trabajamos con Soles (S/).
+5. Si el monto supera el Tope máximo, recházalo amablemente y pide un monto válido.
+";
+
+
 
 
 
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyCXGWtd4_z10v4k6t7GiHuP_D96PZlBq9w';
+$apiKey = 'AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------
@@ -252,6 +346,13 @@ $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $histo
 // ---------------------------------------------------------
 $respuestaRaw = $respuestaFinal;
 $uiAction = null;
+
+// 1. Borramos cualquier cosa que la IA haya puesto entre <pensamiento> y </pensamiento>
+$respuestaFinal = preg_replace('/<pensamiento>.*?<\/pensamiento>/is', '', $respuestaFinal);
+// 2. Por si acaso sigue terca y usa SILENT THOUGHT, lo borramos también (hasta el siguiente punto o salto de línea)
+$respuestaFinal = preg_replace('/SILENT THOUGHT:.*?(?=\n\n|[A-Z¡¿])/is', '', $respuestaFinal);
+// 3. Limpiamos espacios en blanco o saltos de línea sobrantes
+$respuestaFinal = trim($respuestaFinal);
 
 if (strpos($respuestaRaw, '[ACTIVAR_MODO_SECRETO]') !== false) {
 $uiAction = "ACTIVAR_PASSWORD";
@@ -361,9 +462,136 @@ if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_S
     oci_free_statement($stmt);
 }
 
+//---CASO 4 REGISTRAR PREVISIÓN SOCIAL
+
+if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_PREVISION') {
+        $tipoSolicitud = $jsonDetectado['codigo_solicitud']; // Siempre será 500
+        $tipoPrestamo  = $jsonDetectado['tipo_prestamo'];    // Será 1, 2, 3 o 4
+        $nomFallecido  = strtoupper($jsonDetectado['nombre_fallecido']);
+        $dniFallecido  = $jsonDetectado['dni_fallecido'];
+        $fechaFal      = $jsonDetectado['fecha_fallecido'];  // Formato DD/MM/YYYY
+        
+        $celular       = substr($jsonDetectado['celular'] ?? $telfDb, 0, 18);
+        $correo        = substr($jsonDetectado['correo'] ?? $correoDb, 0, 100);
+        $tipoBanco     = $jsonDetectado['codigo_banco'];
+        $numCuenta     = substr($jsonDetectado['cuenta_bancaria'], 0, 21);
+        
+        $periodo       = date("Y");
+        $estado        = '1';
+        $usuarioSys    = 'VIRTUAL';
+        $monto         = 0; // No se pide monto en este trámite
+
+        // Inserción incluyendo las 3 nuevas columnas
+        $sqlInsert = "INSERT INTO SOLICITUDVIRTUAL (
+                        ID, CIP, NOMBRECOMPLETO, NUMERODOCUMENTO, 
+                        TIPOSOLICITUD, TIPOPRESTAMO, MONTOSOLICITADO, 
+                        CORREO, TELEFONO, TIPOBANCO, NUMERODEPOSITO, 
+                        ESTADO, FECHASOLICITUD, PERIODO, FECHAUSUARIO, CODIGOUSUARIO,
+                        NOMBREFALLECIDO, DNIFALLECIDO, FECHAFALLECIDO
+                      ) VALUES (
+                        (SELECT NVL(MAX(ID),0)+1 FROM SOLICITUDVIRTUAL), 
+                        :cip, :nombre, :dni,
+                        :tiposol, :tipoprest, :monto,
+                        :correo, :telf, :tipobanco, :numcuenta,
+                        :estado, SYSDATE, :periodo, SYSDATE, :usersys,
+                        :nomfal, :dnifal, TO_DATE(:fechafal, 'DD/MM/YYYY')
+                      )";
+
+        $stmt = oci_parse($conn, $sqlInsert);
+        oci_bind_by_name($stmt, ":cip", $id_socio);
+        oci_bind_by_name($stmt, ":nombre", $nombreSocio);
+        oci_bind_by_name($stmt, ":dni", $dniDb); 
+        oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
+        oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
+        oci_bind_by_name($stmt, ":monto", $monto);
+        oci_bind_by_name($stmt, ":correo", $correo);
+        oci_bind_by_name($stmt, ":telf", $celular);
+        oci_bind_by_name($stmt, ":tipobanco", $tipoBanco);
+        oci_bind_by_name($stmt, ":numcuenta", $numCuenta);
+        oci_bind_by_name($stmt, ":estado", $estado);
+        oci_bind_by_name($stmt, ":periodo", $periodo);
+        oci_bind_by_name($stmt, ":usersys", $usuarioSys);
+        
+        // Las nuevas variables
+        oci_bind_by_name($stmt, ":nomfal", $nomFallecido);
+        oci_bind_by_name($stmt, ":dnifal", $dniFallecido);
+        oci_bind_by_name($stmt, ":fechafal", $fechaFal);
+
+        if (@oci_execute($stmt)) {
+            $respuestaFinal = "✅ **¡Solicitud de Previsión Social Registrada!**\nLamentamos profundamente su pérdida. Un sectorista se comunicará a la brevedad al número $celular para continuar el trámite y brindarle el apoyo necesario.";
+        } else {
+            $e = oci_error($stmt);
+            $respuestaFinal = "❌ Error al guardar en Oracle: " . $e['message'];
+        }
+        oci_free_statement($stmt);
+    }
 
 
 }
+
+
+            //CASO 5
+    if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_RECLAMO') {
+        
+        $tipoSolicitud = $jsonDetectado['codigo_solicitud']; // 997
+        $tipoPrestamo  = $jsonDetectado['tipo_prestamo'];    // 1
+        $observacion   = $jsonDetectado['observacion'];      // El texto del reclamo
+        
+        $celular       = substr($jsonDetectado['celular'] ?? $telfDb, 0, 18);
+        $correo        = substr($jsonDetectado['correo'] ?? $correoDb, 0, 100);
+        
+        // Datos nulos/por defecto para reclamos según tu base de datos
+        $monto         = 0; 
+        $tipoBanco     = null; 
+        $numCuenta     = '0'; 
+        $periodo       = date("Y");
+        $estado        = '1';
+        $usuarioSys    = 'SOLWEB'; // Tal como se ve en tu imagen para los reclamos
+
+        // Insert incluyendo la columna OBSERVACION
+        $sqlInsert = "INSERT INTO SOLICITUDVIRTUAL (
+                        ID, CIP, NOMBRECOMPLETO, NUMERODOCUMENTO, 
+                        TIPOSOLICITUD, TIPOPRESTAMO, MONTOSOLICITADO, 
+                        CORREO, TELEFONO, TIPOBANCO, NUMERODEPOSITO, 
+                        ESTADO, FECHASOLICITUD, PERIODO, FECHAUSUARIO, CODIGOUSUARIO,
+                        OBSERVACION
+                      ) VALUES (
+                        (SELECT NVL(MAX(ID),0)+1 FROM SOLICITUDVIRTUAL), 
+                        :cip, :nombre, :dni,
+                        :tiposol, :tipoprest, :monto,
+                        :correo, :telf, :tipobanco, :numcuenta,
+                        :estado, SYSDATE, :periodo, SYSDATE, :usersys,
+                        :obs
+                      )";
+
+        $stmt = oci_parse($conn, $sqlInsert);
+        
+        // Bind de variables regulares
+        oci_bind_by_name($stmt, ":cip", $id_socio);
+        oci_bind_by_name($stmt, ":nombre", $nombreSocio);
+        oci_bind_by_name($stmt, ":dni", $dniDb); 
+        oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
+        oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
+        oci_bind_by_name($stmt, ":monto", $monto);
+        oci_bind_by_name($stmt, ":correo", $correo);
+        oci_bind_by_name($stmt, ":telf", $celular);
+        oci_bind_by_name($stmt, ":tipobanco", $tipoBanco);
+        oci_bind_by_name($stmt, ":numcuenta", $numCuenta);
+        oci_bind_by_name($stmt, ":estado", $estado);
+        oci_bind_by_name($stmt, ":periodo", $periodo);
+        oci_bind_by_name($stmt, ":usersys", $usuarioSys);
+        
+        // Bind de la observación
+        oci_bind_by_name($stmt, ":obs", $observacion);
+
+        if (@oci_execute($stmt)) {
+            $respuestaFinal = "✅ **¡Tu reclamo ha sido registrado correctamente!**\nLamentamos los inconvenientes. Un representante revisará tu caso y se comunicará contigo al $celular.";
+        } else {
+            $e = oci_error($stmt);
+            $respuestaFinal = "❌ Error al registrar el reclamo: " . $e['message'];
+        }
+        oci_free_statement($stmt);
+    }
 
 oci_close($conn);
 
