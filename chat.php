@@ -160,22 +160,47 @@ $infoPrevision = "OPCIONES DE PREVISIÓN SOCIAL:
 - Beneficio Hijos (ID_IA: 500-3)
 - Beneficio Padres (ID_IA: 500-4)";
 
+//-----H.OBTENER LISTA DE BANCOS ACTIVOS (syst900)
+
+$sqlBancos = "SELECT TBLCODARG, TBLDESCRI 
+              FROM syst900 
+              WHERE tblcodtab = 39 AND tblcodarg NOT IN (-1, 0) AND tblestado = 1 
+              ORDER BY tbldescri";
+$stidBancos = oci_parse($conn, $sqlBancos);
+$listaBancos = [];
+
+if (@oci_execute($stidBancos)) {
+    while ($rowB = oci_fetch_array($stidBancos, OCI_ASSOC)) {
+        $codBanco = $rowB['TBLCODARG'];
+        $nombreBanco = $rowB['TBLDESCRI'];
+        $listaBancos[] = "- $nombreBanco (Código: $codBanco)";
+    }
+}
+oci_free_statement($stidBancos);
+
+
 // ---------------------------------------------------------
 // 3. PREPARAR INFORMACIÓN DE CONTEXTO
 // ---------------------------------------------------------
 $linkReporte = "reporte.php?nsa=" . $id_socio;
 $archivoConocimiento = 'conocimiento.txt';
 $textoPoliticas = file_exists($archivoConocimiento) ? file_get_contents($archivoConocimiento) : "No hay políticas cargadas.";
-$infoBancos = "CÓDIGOS BANCOS: BBVA=1, Scotiabank=2, BCP=3, Nación=4, Interbank=9, BanBif=21, Pichincha=25";
+
+$fechaHoy = date('d/m/Y'); // <--- NUEVO: Capturamos la fecha real del servidor
+
+$infoBancos = empty($listaBancos) ? "No hay bancos registrados." : "BANCOS DISPONIBLES:\n" . implode("\n", $listaBancos);
+
 
 $reglasBancos = "REGLAS DE VALIDACIÓN DE CUENTAS:
+- Si el usuario elige Continental (Código 1), pide el número de cuenta de 18 dígitos.
+- Si elige CUALQUIER OTRO BANCO, pide su CCI (Código de Cuenta Interbancario) que SIEMPRE tiene 20 dígitos exactos.
+- Excepciones de cuenta directa (No CCI): BCP (13 o 14 dígitos), Interbank (13 dígitos), Scotiabank (10 dígitos), Banco de la Nación (10 u 11 dígitos).
+NOTA: Ignora guiones (-) o espacios.
 
 
 
-- BBVA: 18 digitos.
-- Los siguientes bancos pides (CCI): 20 dígitos.
-- BCP ,Interbank,Scotiabank,Banco de la Nación.
-NOTA: Ignora guiones (-) o espacios.";
+";
+
 
 // ---------------------------------------------------------
 // 4. CONFIGURAR LA IA (GEMINI) - PROMPT UNIFICADO
@@ -183,6 +208,8 @@ NOTA: Ignora guiones (-) o espacios.";
 
 $promptSistema = "Eres el Asistente Virtual de la Cooperativa Polo Jimenez. 
 Atendiendo al socio: $nombreSocio.
+¡ATENCIÓN! FECHA ACTUAL DEL SISTEMA: $fechaHoy
+
 AL INICIO DE LA CONVERSACION NO DES NINGUNA INFORMACION A MENOS QUE TE LA PREGUNTEN O PIDAN.
 
 EL NUMERO DE SOCIO ES NSA = C_SOCIO = nsa
@@ -235,7 +262,9 @@ MODO 6: SOLICITUD DE PRÉSTAMO
 
 INSTRUCCIONES DE FLUJO:
 - ASUME su Correo y Celular.
-- Si el usuario pide un préstamo normal, pídele el Monto y el Banco/Cuenta validando con: $reglasBancos.
+
+- Si el usuario pide un préstamo normal, pídele el Monto ,nombre del banco y  luego despues pides el numero de cuenta/cci validando con: $reglasBancos.
+-Al mostrar los bancos disponibles desplega la lista ordenada numericamente desde el 1 de los bancos disponibles
 - TRÁMITES ADMINISTRATIVOS (Excepción): Si pide \"reprogramar\", \"ampliar\", \"refinanciar\", \"reclamo\", etc. usa la lista TRAMITES ADMINISTRATIVOS. En estos casos NO PIDAS cuenta bancaria ni monto. Asume automáticamente Monto: 0, Banco: 0, y Cuenta: \"NO APLICA\".
 - Haz las preguntas UNA POR UNA. ESPERA RESPUESTA.
 Cuando tengas los datos válidos, genera el JSON separando el ID_IA.
@@ -274,8 +303,8 @@ MODO 8: RIFAS
 DATOS NECESARIOS:
 1. Tipo de Beneficio (Elige de la lista OPCIONES DE PREVISIÓN SOCIAL).
 2. Nombre completo de la persona fallecida.
-3. DNI del fallecido.
-4. Fecha de fallecimiento (Formato: DD/MM/YYYY).
+3. DNI del fallecido.(DEBE SER DE 8 DIGITOS NUMERICOS, SI ES MENOS O MAS HAZLE NOTAR)
+4. Fecha de fallecimiento (Formato: DD/MM/YYYY).(Revisa si la fecha es valida ,no puede colocar una fecha mas adelante de la actual)
 5. Banco y Cuenta (Valida con: $reglasBancos).
 
 INSTRUCCIONES DE FLUJO:
