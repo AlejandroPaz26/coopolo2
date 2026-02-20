@@ -367,7 +367,7 @@ Ejemplo:
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8';
+$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------
@@ -657,8 +657,14 @@ $response = curl_exec($ch);
 
 if(curl_errno($ch)){ return "Error CURL: " . curl_error($ch); }
 curl_close($ch);
+
 $json = json_decode($response, true);
-return $json['candidates'][0]['content']['parts'][0]['text'] ?? "Error API";
+ if (isset($json['candidates'][0]['content']['parts'][0]['text'])) {
+        return $json['candidates'][0]['content']['parts'][0]['text'];
+    } else {
+        // Si hay un error, le pedimos a PHP que nos imprima exactamente qué dijo Google
+        return "❌ Error API. El servidor de Google respondió esto: " . $response;
+    }
 
 
 
