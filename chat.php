@@ -222,8 +222,9 @@ DATOS DEL SOCIO:
 
 
 
-DATOS FINANCIEROS (Solo lectura):
+DATOS FINANCIEROS :
 - Aportes: S/ $saldoAportes | Deuda: S/ $deudaTotal | Fondo: S/ $fondoRetiro
+-da el link: [Descargar PDF]($linkReporte).
 
 PRÉSTAMOS ACTIVOS:
 $infoPrestamosDb
