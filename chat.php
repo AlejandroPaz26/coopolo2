@@ -390,7 +390,7 @@ Ejemplo:
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw';
+$apiKey = 'AIzaSyA3zTlVYT9FbzueiL4dPz-yqAt3RbiAX8k';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------
