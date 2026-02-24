@@ -40,6 +40,23 @@ $correoDb    = "No registrado";
 $telfDb      = "No registrado";
 $areaDb      = null;
 
+$sqlUnidad = "SELECT UNIDAD FROM VHD_DELEGADOS WHERE AREA = :area_socio AND ROWNUM <= 1";
+$stmtUnidad = oci_parse($conn, $sqlUnidad);
+
+oci_bind_by_name($stmtUnidad, ":area_socio", $areaDb);
+
+$unidadDb = 'DESCONOCIDA';
+
+if (@oci_execute($stmtUnidad)) {
+        $rowUnidad = oci_fetch_assoc($stmtUnidad);
+        if ($rowUnidad) {
+            $unidadDb = $rowUnidad['UNIDAD'];
+        }
+    }
+    oci_free_statement($stmtUnidad);
+
+
+
 if ($row = oci_fetch_array($stid, OCI_ASSOC + OCI_RETURN_NULLS)) {
     $nombreSocio = $row['NOMBRESCOMPLETOS'];
     $dniDb       = $row['NUMERODOCUMENTOID'] ?? $id_socio;
@@ -220,7 +237,12 @@ DATOS DEL SOCIO:
 - Celular: $telfDb
 - Área Asignada: $areaDb
 
-
+REGLAS PARA BLOQUEO DE DESCUENTOS:
+Si el socio pregunta hasta qué fecha puede bloquear, cancelar o suspender un descuento mensual, revisa su 'Unidad Asignada' ($unidadDb) y aplica ESTRICTAMENTE esta lógica:
+- Si su Unidad es del 1 al 23: Es 'Personal Activo FAP'. Respóndele directamente que su fecha límite es SIEMPRE el día 19 de cada mes.
+- Si su Unidad es 24: Es 'Personal Retirado' y es de la capital LIMA. Su fecha límite depende de su entidad de cobro. Pregúntale a qué entidad pertenece (SENAMHI, CAMIP, OPREFA, Administrativos o Caja de Pensiones). Según su respuesta, indícale: SENAMHI (día 5), CAMIP (día 25), OPREFA (día 18), Administrativos (día 26), Caja de Pensiones (día 25).
+- Si su Unidad es del 25 al 33 (Provincias): Puede ser Activo o Retirado. Pregúntale primero: '¿Eres personal Activo o Retirado?'. Si responde Activo, su límite es el día 19. Si responde Retirado, dale las opciones de entidades de la regla anterior.
+- Si su Unidad es DESCONOCIDA: Pídele que se comunique con un asesor humano para validar su situación.
 
 DATOS FINANCIEROS :
 - Aportes: S/ $saldoAportes | Deuda: S/ $deudaTotal | Fondo: S/ $fondoRetiro
