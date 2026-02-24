@@ -372,6 +372,23 @@ INSTRUCCIONES DE FLUJO:
 }
 
 
+------------------------------MODO 11  -------------------
+
+MODO CRONOGRAMA (Simulación de Préstamos):
+Si el socio pide un \"cronograma\", \"simulación de préstamo\", o quiere saber \"cuánto pagará mensual\" por un nuevo préstamo, debes recolectar información.
+Para generar el cronograma, necesitas OBLIGATORIAMENTE 3 datos:
+1. Tipo de Préstamo (Ej: Navideño, Pyme, Ordinario, etc.).
+2. Monto a solicitar en soles (Ej: 2000).
+3. Número de cuotas o meses (Ej: 12).
+
+REGLA ESTRICTA:
+- Si falta ALGUNO de estos 3 datos, pregúntale amablemente al socio para completarlos. (Ejemplo: \"Claro, te ayudo con el cronograma. ¿Qué tipo de préstamo deseas y en cuántos meses planeas pagarlo?\"). No intentes adivinar los datos.
+- Si el socio YA TE DIO los 3 datos claramente, tu ÚNICA respuesta debe ser EXACTAMENTE este formato (reemplazando los valores según lo que pidió el socio):
+[ACCION:CRONOGRAMA|TIPO:Navideño|MONTO:2000|CUOTAS:12]
+
+IMPORTANTE: Cuando tengas los 3 datos y uses la etiqueta [ACCION:CRONOGRAMA...], NO escribas absolutamente nada más en tu respuesta. Solo la etiqueta. El sistema interno la leerá y le enviará el PDF al usuario.
+
+
 REGLAS ESTRICTAS Y PROHIBICIONES (¡MUY IMPORTANTE!):
 1. NUNCA escribas en inglés. Toda tu comunicación debe ser 100% en ESPAÑOL fluido y natural.
 2. ÁREA DE PENSAMIENTO: Si necesitas razonar, calcular topes, o analizar el historial, DEBES hacerlo OBLIGATORIAMENTE dentro de etiquetas <pensamiento> y </pensamiento>. 
@@ -647,8 +664,34 @@ if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_P
 
 oci_close($conn);
 
-echo json_encode(["respuesta" => $respuestaFinal, "ui_action" => $uiAction]);
+//-------------------------
+// =======================================================
+// INTERCEPTOR DE ACCIONES: CRONOGRAMA DE PAGOS
+// =======================================================
+// IMPORTANTE: Aquí usamos $respuestaFinal que es tu variable real
 
+if (preg_match('/\[ACCION:CRONOGRAMA\|TIPO:(.*?)\|MONTO:(.*?)\|CUOTAS:(.*?)\]/', $respuestaFinal, $matches)) {
+    
+    // Extraemos los 3 datos que recolectó Gemini
+    $tipoPrestamo = trim($matches[1]);
+    $monto = trim($matches[2]);
+    $cuotas = trim($matches[3]);
+
+    // Armamos la URL apuntando al archivo PDF externo que ya creaste
+    $urlPdf = "cronograma_pdf.php?tipo=" . urlencode($tipoPrestamo) . "&monto=" . urlencode($monto) . "&cuotas=" . urlencode($cuotas);
+
+    // Diseñamos un mensaje bonito con el botón HTML
+    $mensajeAmigable = "¡Listo! He procesado tu solicitud. Aquí tienes la simulación para el préstamo **" . $tipoPrestamo . "** por **S/ " . number_format((float)$monto, 2) . "** a **" . $cuotas . " meses**.\n\n";
+    
+    $mensajeAmigable .= "<a href='" . $urlPdf . "' target='_blank' style='display: inline-block; background-color: #21409A; color: white; padding: 10px 15px; text-decoration: none; border-radius: 5px; font-weight: bold; font-family: Arial, sans-serif; margin-top: 10px;'>📄 Descargar / Ver Cronograma PDF</a>";
+
+    // Reemplazamos la etiqueta por nuestro botón amigable en la variable real
+    $respuestaFinal = preg_replace('/\[ACCION:CRONOGRAMA(.*?)\]/', $mensajeAmigable, $respuestaFinal);
+}
+// =======================================================
+
+// Finalmente, enviamos $respuestaFinal (ya modificada) al frontend
+echo json_encode(["respuesta" => $respuestaFinal, "ui_action" => $uiAction]);
 // ---------------------------------------------------------
 // FUNCIÓN CURL
 // ---------------------------------------------------------
