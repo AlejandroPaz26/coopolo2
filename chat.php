@@ -196,6 +196,45 @@ if (@oci_execute($stidBancos)) {
 oci_free_statement($stidBancos);
 
 
+// I. OBTENER PRÉSTAMOS REALES ACTIVOS DEL SOCIO
+ 
+$sqlMisPrestamos = "SELECT 
+                        TIPO AS CATEGORIA, 
+                        PRESTAMO AS NOMBRE_PRESTAMO, 
+                        MONTOCUOTA AS CUOTA_MENSUAL, 
+                        NUMEROCUOTAS - CUOTASPAGADAS AS CUOTAS_RESTANTES, 
+                        SALDOPRESTAMO AS SALDO_TOTAL,
+                        TO_CHAR(LAST_DAY(SYSDATE), 'DD/MM/YYYY') AS FECHA_REGULAR,
+                        SISGODBA.F_Bloqueos(CODIGOPERSONA) AS FECHA_SOBREGIRO
+                    FROM SISGODBA.VHD_SEGUIMIENTOPRESTAMOS 
+                    WHERE NSA = :nsa 
+                      AND ESTPR = 2"; // ESTPR = 2 significa "Activo" según tu tabla
+
+$stidMisPrestamos = oci_parse($conn, $sqlMisPrestamos);
+oci_bind_by_name($stidMisPrestamos, ":nsa", $id_socio);
+
+$listaMisPrestamos = [];
+if (@oci_execute($stidMisPrestamos)) {
+    while ($rowMP = oci_fetch_array($stidMisPrestamos, OCI_ASSOC)) {
+        $cat = $rowMP['CATEGORIA'];
+        $nom = $rowMP['NOMBRE_PRESTAMO'];
+        $cuota = number_format($rowMP['CUOTA_MENSUAL'], 2);
+        $restantes = $rowMP['CUOTAS_RESTANTES'];
+        $saldo = number_format($rowMP['SALDO_TOTAL'], 2);
+        $fRegular = $rowMP['FECHA_REGULAR'];
+        $fBloqueo = $rowMP['FECHA_SOBREGIRO'] ?? 'No definida';
+
+        // Armamos el texto para la IA
+        $listaMisPrestamos[] = "- [$cat] **$nom**: Cuota mensual S/$cuota ($restantes cuotas restantes. Saldo: S/$saldo). \n  Vencimiento regular: $fRegular | Límite para bloqueo: $fBloqueo";
+    }
+}
+oci_free_statement($stidMisPrestamos);
+
+$infoMisPrestamosDb = empty($listaMisPrestamos) ? "El socio no tiene préstamos activos." : implode("\n", $listaMisPrestamos);
+
+ 
+
+
 // ---------------------------------------------------------
 // 3. PREPARAR INFORMACIÓN DE CONTEXTO
 // ---------------------------------------------------------
@@ -388,6 +427,22 @@ REGLA ESTRICTA:
 
 IMPORTANTE: Cuando tengas los 3 datos y uses la etiqueta [ACCION:CRONOGRAMA...], NO escribas absolutamente nada más en tu respuesta. Solo la etiqueta. El sistema interno la leerá y le enviará el PDF al usuario.
 
+----------------MODO 12 ----------------
+
+MIS PRÉSTAMOS ACTUALES (CRONOGRAMA REAL):
+$infoMisPrestamosDb
+
+ 
+
+MODO 12: CONSULTA DE MIS PRÉSTAMOS Y CANCELACIONES (CRONOGRAMA REAL)
+- Si el socio pregunta \"qué préstamos tengo\", \"mi cronograma real\", \"descargar mis préstamos\" o \"cuándo me toca pagar\", tu ÚNICA RESPUESTA debe ser exactamente esta etiqueta:
+[ACCION:VER_PRESTAMOS_REALES]
+
+- REGLA DE NEGOCIO PARA CANCELAR DESCUENTOS: Si el socio especifica que quiere \"cancelar\", \"anular\" o \"bloquear\" un descuento activo (ej. una rifa), NO uses la etiqueta anterior. Responde amablemente explicando las políticas:
+  * Si es de \"Comite Educacion\" (Ej: Rifa Polista): EXPLICA que es AUTOMÁTICO e INSTITUCIONAL y NO se puede cancelar.
+  * Si es \"Creditos Otros\" o \Comite Creditos\": EXPLICA que SÍ puede solicitar el bloqueo a través de la opción de Trámites Administrativos y genera el JSON de solicitud respectivo.
+
+----------------------------------------
 
 REGLAS ESTRICTAS Y PROHIBICIONES (¡MUY IMPORTANTE!):
 1. NUNCA escribas en inglés. Toda tu comunicación debe ser 100% en ESPAÑOL fluido y natural.
@@ -407,7 +462,7 @@ Ejemplo:
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyA3zTlVYT9FbzueiL4dPz-yqAt3RbiAX8k';
+$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------
@@ -666,7 +721,7 @@ oci_close($conn);
 
 //-------------------------
 // =======================================================
-// INTERCEPTOR DE ACCIONES: CRONOGRAMA DE PAGOS
+// INTERCEPTOR DE ACCIONES: CRONOGRAMA DE PAGOS SIMULADOS
 // =======================================================
 // IMPORTANTE: Aquí usamos $respuestaFinal que es tu variable real
 
@@ -689,6 +744,28 @@ if (preg_match('/\[ACCION:CRONOGRAMA\|TIPO:(.*?)\|MONTO:(.*?)\|CUOTAS:(.*?)\]/',
     $respuestaFinal = preg_replace('/\[ACCION:CRONOGRAMA(.*?)\]/', $mensajeAmigable, $respuestaFinal);
 }
 // =======================================================
+
+
+// =======================================================
+// INTERCEPTOR DE ACCIONES: MIS PRÉSTAMOS REALES
+// =======================================================
+if (strpos($respuestaFinal, '[ACCION:VER_PRESTAMOS_REALES]') !== false) {
+    
+    // Armamos la URL apuntando al PDF que acabamos de crear, pasando el NSA del socio logueado
+    $urlPrestamosPdf = "mis_prestamos_pdf.php?nsa=" . urlencode($id_socio);
+
+    // Diseñamos el mensaje amigable con el botón
+    $mensajePrestamos = "¡Claro que sí! He generado un reporte oficial con el detalle de todos tus préstamos activos, saldos pendientes y las fechas exactas límite para solicitar bloqueos (evitar sobregiros).\n\n";
+    
+    $mensajePrestamos .= "<a href='" . $urlPrestamosPdf . "' target='_blank' style='display: inline-block; background-color: #008000; color: white; padding: 10px 15px; text-decoration: none; border-radius: 5px; font-weight: bold; font-family: Arial, sans-serif; margin-top: 10px;'>📊 Descargar / Ver Mis Préstamos Reales</a>";
+
+    // Reemplazamos la etiqueta por el botón verde
+    $respuestaFinal = str_replace('[ACCION:VER_PRESTAMOS_REALES]', $mensajePrestamos, $respuestaFinal);
+}
+// =======================================================
+ 
+
+
 
 // Finalmente, enviamos $respuestaFinal (ya modificada) al frontend
 echo json_encode(["respuesta" => $respuestaFinal, "ui_action" => $uiAction]);
