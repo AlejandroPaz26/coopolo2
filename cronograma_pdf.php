@@ -19,7 +19,7 @@ if (empty($tipoPrestamo) || $montoSol <= 0 || $numCuotas <= 0) {
 $sqlConfig = "SELECT * FROM (
                 SELECT SP.TASAINTERES, SP.CONDICION, SP.FORMADEGRAVAMEN, SP.DEGRAVAMEN, 
                        SP.DIASPAGO, SP.PERIODOGRACIA, SP.TIPOCUOTA, 
-                       NVL(PD.TIPOINTERES, 2) AS TIPO_INTERES_REAL
+                       NVL(PD.TIPOINTERES, 3) AS TIPO_INTERES_REAL
                 FROM SISGODBA.VHD_SEGUIMIENTOPRESTAMOS S
                 JOIN SISGODBA.SOLICITUDPRESTAMO SP 
                   ON S.NUMEROCUENTA = SP.NUMEROCUENTA 
@@ -29,6 +29,7 @@ $sqlConfig = "SELECT * FROM (
                   ON SP.PERIODO = PD.PERIODOSOLICITUD 
                  AND SP.NUMEROSOLICITUD = PD.NUMEROSOLICITUD
                 WHERE UPPER(S.PRESTAMO) LIKE UPPER(:nom_prestamo)
+                  AND S.ESTPR = 2 
                 ORDER BY S.FECHASOLICITUD DESC
              ) WHERE ROWNUM = 1";
 
@@ -42,9 +43,9 @@ oci_free_statement($stmtConfig);
 // =======================================================================
 // 3. ASIGNAR VARIABLES (Si es un préstamo nuevo sin historial, usa valores por defecto)
 // =======================================================================
-// ¡Aquí está la magia! Ya no adivinamos si es Tipo 1 o 2, la BD nos lo dice.
-$tipoInteres = (int)($config['TIPO_INTERES_REAL'] ?? 2); // Por defecto 2 (Al rebatir) para evitar montos abusivos
-$tasaInteres = (float)($config['TASAINTERES'] ?? 1.5);   // Tasa por defecto si no encuentra historial
+// Usamos el Tipo 3 por defecto (Sistema Francés / Cuota Fija) si no hay historial
+$tipoInteres = (int)($config['TIPO_INTERES_REAL'] ?? 3); 
+$tasaInteres = (float)($config['TASAINTERES'] ?? 1.5);   
 $condicion   = (int)($config['CONDICION'] ?? 1);
 $formaDegra  = (int)($config['FORMADEGRAVAMEN'] ?? 2);
 $degra       = (float)($config['DEGRAVAMEN'] ?? 0);
@@ -54,10 +55,10 @@ $tipoCuota   = (int)($config['TIPOCUOTA'] ?? 2);
 
 $tipoTarifa  = 2; // Siempre Porcentaje
 $nCuota      = 1;
-$fechaInicio = date('d/m/Y');
+$fechaInicio = date('d/m/Y'); // El simulador siempre proyecta desde HOY
 
 // =======================================================================
-// 4. EJECUTAR LA CALCULADORA (Con los datos clonados)
+// 4. EJECUTAR LA CALCULADORA (Todo en 1 línea para evitar error PLS-00103)
 // =======================================================================
 $sqlCalc = "BEGIN IM\$_CRONOGRAMA.TRAMA(P_TipoInteres => :tipo_interes, P_Condicion => :condicion, P_Fecha => TO_DATE(:fecha_prog, 'DD/MM/YYYY'), P_Monto => :monto, P_NumeroCuotas => :cuotas, P_TipoTarifa => :tipo_tarifa, P_Tarifa => :tarifa, P_FormaDegravamen => :forma_degra, P_Degravamen => :degra, P_DiasPago => :dias_pago, P_PeriodoGracia => :gracia, P_TipoCuota => :tipo_cuota, pNCuota => :n_cuota, P_Primero => LAST_DAY(ADD_MONTHS(TO_DATE(:fecha_prog2, 'DD/MM/YYYY'), 1)), pNumeroCuota => :out_num, pFechaCancelacion => :out_fecha, pInteres => :out_int, pReajuste => :out_reaj, pAmortizacion => :out_amor, pMontoCuota => :out_monto_cuota, pSaldo => :out_saldo); END;";
 
@@ -77,7 +78,7 @@ oci_bind_by_name($stmtC, ":gracia", $gracia);
 oci_bind_by_name($stmtC, ":tipo_cuota", $tipoCuota);
 oci_bind_by_name($stmtC, ":n_cuota", $nCuota);
 
-// Variables OUT
+// Variables OUT preparadas para recibir la respuesta de Oracle
 oci_bind_by_name($stmtC, ":out_num", $out_num, 8000);
 oci_bind_by_name($stmtC, ":out_fecha", $out_fecha, 8000);
 oci_bind_by_name($stmtC, ":out_int", $out_int, 8000);
@@ -85,13 +86,100 @@ oci_bind_by_name($stmtC, ":out_reaj", $out_reaj, 8000);
 oci_bind_by_name($stmtC, ":out_amor", $out_amor, 8000);
 oci_bind_by_name($stmtC, ":out_monto_cuota", $out_monto_cuota, 8000);
 oci_bind_by_name($stmtC, ":out_saldo", $out_saldo, 8000);
-@oci_execute($stmtC);
 
-$arrNum = explode('@', rtrim($out_num, '@'));
-$arrFec = explode('@', rtrim($out_fecha, '@'));
-$arrInt = explode('@', rtrim($out_int, '@'));
-$arrAmo = explode('@', rtrim($out_amor, '@'));
-$arrMonto = explode('@', rtrim($out_monto_cuota, '@'));
-$arrSaldo = explode('@', rtrim($out_saldo, '@'));
+if (!oci_execute($stmtC)) {
+    $e = oci_error($stmtC);
+    die("Error crítico al simular: " . $e['message']);
+}
 
-// ... (AQUÍ DEBAJO CONTINÚA TU CÓDIGO FPDF NORMAL PARA DIBUJAR LA TABLA) ...
+// Convertimos las respuestas con separador '@' en arreglos de PHP
+$arrNum = explode('@', rtrim($out_num ?? '', '@'));
+$arrFec = explode('@', rtrim($out_fecha ?? '', '@'));
+$arrInt = explode('@', rtrim($out_int ?? '', '@'));
+$arrAmo = explode('@', rtrim($out_amor ?? '', '@'));
+$arrMonto = explode('@', rtrim($out_monto_cuota ?? '', '@'));
+
+// =======================================================================
+// 5. DIBUJAR PDF 
+// =======================================================================
+class PDF extends FPDF {
+    function Header() {
+        if(file_exists('logo.png')) $this->Image('logo.png', 10, 8, 22);
+        $this->SetFont('Arial', 'B', 14); $this->SetTextColor(33, 64, 154);
+        $this->Cell(0, 5, utf8_decode('COOPERATIVA DE SERVICIOS MÚLTIPLES "MANUEL POLO JIMÉNEZ"'), 0, 1, 'C');
+        $this->SetFont('Arial', 'B', 11); $this->SetFillColor(240); 
+        $this->Ln(4);
+        $this->Cell(0, 7, 'SIMULACION DE CRONOGRAMA DE PAGOS', 0, 1, 'C', true);
+        $this->Ln(4);
+    }
+}
+
+$pdf = new PDF();
+$pdf->AddPage();
+$pdf->SetFont('Arial', 'B', 9);
+$pdf->SetFillColor(235, 240, 245);
+$pdf->Cell(0, 6, ' DETALLES DE LA SIMULACION', 0, 1, 'L', true);
+$pdf->Ln(2);
+
+// Cabecera de datos
+$pdf->SetFont('Arial', '', 9);
+$pdf->Cell(35, 6, utf8_decode('Tipo de Préstamo:'), 0, 0); 
+$pdf->SetFont('Arial', 'B', 9); 
+$pdf->Cell(65, 6, utf8_decode($tipoPrestamo), 0, 0);
+$pdf->SetFont('Arial', '', 9);
+$pdf->Cell(40, 6, 'Tasa Efectiva Mensual:', 0, 0); 
+$pdf->Cell(40, 6, $tasaInteres.' %', 0, 1);
+
+$pdf->Cell(35, 6, 'Monto Solicitado:', 0, 0); 
+$pdf->SetTextColor(0, 128, 0); $pdf->SetFont('Arial', 'B', 9); 
+$pdf->Cell(65, 6, 'S/ '.number_format($montoSol, 2), 0, 0);
+$pdf->SetTextColor(0); $pdf->SetFont('Arial', '', 9);
+$pdf->Cell(40, 6, 'Nro. de Cuotas:', 0, 0); 
+$pdf->Cell(40, 6, $numCuotas.' Meses', 0, 1);
+$pdf->Ln(4);
+
+// Cabecera de Tabla
+$pdf->SetFont('Arial', 'B', 9);
+$pdf->Cell(0, 6, ' TABLA DE AMORTIZACION PROYECTADA', 0, 1, 'L', true);
+$pdf->Ln(1);
+
+$header = ['Cuota', 'Vencimiento', 'Amortizacion', 'Interes', 'Cuota Total'];
+$w = [15, 35, 40, 40, 40]; // Anchos de columna
+$pdf->SetFont('Arial', 'B', 8); $pdf->SetFillColor(33, 64, 154); $pdf->SetTextColor(255);
+for($i=0; $i<count($header); $i++) $pdf->Cell($w[$i], 7, utf8_decode($header[$i]), 1, 0, 'C', true);
+$pdf->Ln();
+
+// Dibujar las filas de la tabla
+$pdf->SetFont('Arial', '', 8); $pdf->SetTextColor(0);
+$fill = false;
+$totalMonto = 0;
+
+for ($i = 0; $i < count($arrNum); $i++) {
+    if (empty($arrNum[$i])) continue; // Prevención de líneas vacías
+
+    $fechaReg = substr($arrFec[$i], 0, 2) . '/' . substr($arrFec[$i], 2, 2) . '/' . substr($arrFec[$i], 4, 4);
+    $totalMonto += (float)$arrMonto[$i];
+
+    $pdf->SetFillColor(245);
+    $pdf->Cell($w[0], 6, $arrNum[$i], 'LR', 0, 'C', $fill);
+    $pdf->Cell($w[1], 6, $fechaReg, 'LR', 0, 'C', $fill);
+    $pdf->Cell($w[2], 6, number_format((float)$arrAmo[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->Cell($w[3], 6, number_format((float)$arrInt[$i], 2), 'LR', 0, 'R', $fill);
+    
+    $pdf->SetFont('Arial', 'B', 8);
+    $pdf->Cell($w[4], 6, number_format((float)$arrMonto[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->SetFont('Arial', '', 8);
+    
+    $pdf->Ln();
+    $fill = !$fill;
+}
+$pdf->Cell(array_sum($w), 0, '', 'T');
+$pdf->Ln(2);
+
+$pdf->SetFont('Arial', 'B', 9);
+$pdf->Cell(130, 6, 'TOTAL PROYECTADO A PAGAR:', 0, 0, 'R');
+$pdf->Cell(40, 6, 'S/ ' . number_format($totalMonto, 2), 0, 1, 'R');
+
+oci_close($conn);
+$pdf->Output('I', 'Simulacion_Cronograma.pdf');
+?>
