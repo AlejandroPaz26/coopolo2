@@ -87,22 +87,49 @@ $infoPrevision = ""; $reglaPrevision = "";
 $preguntaUserMin = strtolower($preguntaUser);
 
 // --- BLOQUE 1: DELEGADOS ---
-if (preg_match('/delegado|representante|area|área|unidad/i', $preguntaUserMin)) {
-    if ($areaDb !== null) {
-        $sqlDelegados = "SELECT NOMBRECOMPLETO, CELULAR, SIGLA, UNIDAD FROM VHD_DELEGADOS WHERE AREA = :area";
-        $stidDel = oci_parse($conn, $sqlDelegados);
-        oci_bind_by_name($stidDel, ":area", $areaDb);
-        $listaDelegados = [];
-        if (@oci_execute($stidDel)) {
-            while ($rowDel = oci_fetch_array($stidDel, OCI_ASSOC + OCI_RETURN_NULLS)) {
-                $listaDelegados[] = "- {$rowDel['NOMBRECOMPLETO']} ({$rowDel['SIGLA']}) - Cel: {$rowDel['CELULAR']}";
-            }
-        }
-        oci_free_statement($stidDel);
-        $textoDelegados = empty($listaDelegados) ? "No se encontraron delegados." : implode("\n", $listaDelegados);
-        
-        $reglaDelegados = "DELEGADOS: $textoDelegados\nMODO 7: DELEGADOS\n* Si pregunta por delegados, muestra la lista (No des el código de área).";
+// --- BLOQUE 1: DELEGADOS ---
+function obtenerDelegadoSocio($conn, $nsa) {
+    $sql = "SELECT D.NOMBRES, D.TELEFONO, D.CORREO, D.UNIDADES
+            FROM SISGODBA.WEBLOGIN W
+            JOIN SISGODBA.VHD_DELEGADOS_WEB D ON W.AREA = D.AREA
+            WHERE W.C_SOCIO = :c_socio";
+            
+    $stmt = oci_parse($conn, $sql);
+    oci_bind_by_name($stmt, ":c_socio", $nsa);
+    oci_execute($stmt);
+    
+    $delegados = [];
+    while ($row = oci_fetch_assoc($stmt)) {
+        $delegados[] = [
+            'nombre'   => $row['NOMBRES'],
+            'telefono' => $row['TELEFONO'],
+            'correo'   => $row['CORREO'],
+            'unidades' => $row['UNIDADES']
+        ];
     }
+    oci_free_statement($stmt);
+    
+    if (empty($delegados)) {
+        return "Actualmente no tienes un delegado asignado a tu área.";
+    }
+    
+    $respuesta = "Información de tu Delegado:\n";
+    foreach ($delegados as $del) {
+        $respuesta .= "- Nombre: " . $del['nombre'] . "\n";
+        $respuesta .= "  Representa a: " . $del['unidades'] . "\n";
+        $respuesta .= "  Celular: " . ($del['telefono'] ?? 'No registrado') . "\n";
+        $respuesta .= "  Correo: " . ($del['correo'] ?? 'No registrado') . "\n\n";
+    }
+    return $respuesta;
+}
+
+// CARGA PEREZOSA: Solo consultamos la BD si el usuario pregunta por su delegado
+if (preg_match('/delegado|representante|encargado/i', $preguntaUserMin)) {
+    // Ejecutamos la función usando el ID del socio actual
+    $infoDelegado = obtenerDelegadoSocio($conn, $id_socio);
+    
+    // Le inyectamos la respuesta a Gemini
+    $reglaDelegados = "MODO 12 (DELEGADOS):\nSi el socio pregunta por su delegado, responde EXACTAMENTE con esta información:\n" . $infoDelegado;
 }
 
 // --- BLOQUE 2: RIFAS ---
