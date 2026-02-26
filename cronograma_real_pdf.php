@@ -1,0 +1,212 @@
+<?php
+// cronograma_real_pdf.php - CRONOGRAMA 100% REAL (BLINDADO CONTRA NULOS)
+define('FPDF_FONTPATH', 'fpdf186/font/');
+require('fpdf186/fpdf.php');
+require('db.php');
+
+$nsa = $_GET['nsa'] ?? '';
+$nombrePrestamo = $_GET['prestamo'] ?? '';
+
+if (empty($nsa) || empty($nombrePrestamo)) die("Error: Faltan datos.");
+
+// =======================================================================
+// 1. OBTENER LOS DATOS ORIGINALES DEL DESEMBOLSO
+// =======================================================================
+$sqlPrestamo = "SELECT * FROM (
+                    SELECT S.NUMEROCUENTA, S.PERIODO, S.NUMEROSOLICITUD,
+                           S.PRESTAMO, S.MONTOSOLICITADO, S.MONTOOTORGADO, S.NUMEROCUOTAS, S.MONTOCUOTA, S.SALDOPRESTAMO,
+                           S.CUOTASPAGADAS, 
+                           TO_CHAR(NVL(S.FECHAPROGRAMACION, S.FECHASOLICITUD), 'DD/MM/YYYY') AS FECHA_INICIO,
+                           SP.TASAINTERES, SP.CONDICION, SP.FORMADEGRAVAMEN, SP.DEGRAVAMEN, 
+                           SP.DIASPAGO, SP.PERIODOGRACIA, SP.TIPOCUOTA,
+                           NVL(PD.TIPOINTERES, 2) AS TIPO_INTERES_REAL,
+                           (SELECT NOMBRESCOMPLETOS FROM WEBLOGIN WHERE C_SOCIO = S.NSA AND ROWNUM=1) AS NOMBRE,
+                           NVL(SY9.TBLDESCRI, '19') AS DIA_BLOQUEO
+                    FROM SISGODBA.VHD_SEGUIMIENTOPRESTAMOS S
+                    JOIN SISGODBA.SOLICITUDPRESTAMO SP 
+                      ON S.NUMEROCUENTA = SP.NUMEROCUENTA 
+                     AND S.PERIODO = SP.PERIODO 
+                     AND S.NUMEROSOLICITUD = SP.NUMEROSOLICITUD
+                    LEFT JOIN SISGODBA.PRESTAMODETALLE PD 
+                      ON SP.PERIODO = PD.PERIODOSOLICITUD 
+                     AND SP.NUMEROSOLICITUD = PD.NUMEROSOLICITUD
+                    LEFT JOIN SISGODBA.DATOSSOCIO DS ON S.CODIGOPERSONA = DS.CODIGOPERSONA
+                    LEFT JOIN SISGODBA.SYST900 SY9 ON DS.DESTINOENVIO = SY9.TBLCODARG AND SY9.TBLCODTAB = 94
+                    WHERE S.NSA = :nsa 
+                      AND UPPER(S.PRESTAMO) LIKE UPPER(:nom) 
+                      AND S.ESTPR = 2 
+                    ORDER BY S.FECHASOLICITUD DESC
+                ) WHERE ROWNUM = 1";
+
+$stmt = oci_parse($conn, $sqlPrestamo);
+oci_bind_by_name($stmt, ":nsa", $nsa);
+$likePrestamo = "%" . $nombrePrestamo . "%";
+oci_bind_by_name($stmt, ":nom", $likePrestamo);
+oci_execute($stmt);
+$prestamo = oci_fetch_assoc($stmt);
+oci_free_statement($stmt);
+
+if (!$prestamo) {
+    die("No se encontró el préstamo activo '$nombrePrestamo' para este socio.");
+}
+
+// === EL BLINDAJE: Si viene nulo, le ponemos el valor por defecto ===
+$diaBloqueo   = str_pad(trim($prestamo['DIA_BLOQUEO'] ?? '19'), 2, '0', STR_PAD_LEFT);
+$cuotasPagadas= (int)($prestamo['CUOTASPAGADAS'] ?? 0);
+$fechaInicio  = $prestamo['FECHA_INICIO'] ?? date('d/m/Y');
+$montoSol = (float)($prestamo['MONTOOTORGADO'] ?? $prestamo['MONTOSOLICITADO'] ?? 0);
+$numCuotas    = (int)($prestamo['NUMEROCUOTAS'] ?? 1);
+$tasaInteres  = (float)($prestamo['TASAINTERES'] ?? 0);
+$condicion    = (int)($prestamo['CONDICION'] ?? 1);
+$formaDegra   = (int)($prestamo['FORMADEGRAVAMEN'] ?? 2);
+$degra        = (float)($prestamo['DEGRAVAMEN'] ?? 0);
+$diasPago     = (int)($prestamo['DIASPAGO'] ?? 30);
+$gracia       = (int)($prestamo['PERIODOGRACIA'] ?? 0);
+$tipoCuota    = (int)($prestamo['TIPOCUOTA'] ?? 2);
+$tipoInteres = (int)($prestamo['TIPO_INTERES_REAL'] ?? 2);
+$tipoTarifa   = 2; 
+$nCuota       = 1;
+
+// =======================================================================
+// 2. EJECUTAR LA CALCULADORA
+// =======================================================================
+$sqlCalc = "BEGIN IM\$_CRONOGRAMA.TRAMA(P_TipoInteres => :tipo_interes, P_Condicion => :condicion, P_Fecha => TO_DATE(:fecha_prog, 'DD/MM/YYYY'), P_Monto => :monto, P_NumeroCuotas => :cuotas, P_TipoTarifa => :tipo_tarifa, P_Tarifa => :tarifa, P_FormaDegravamen => :forma_degra, P_Degravamen => :degra, P_DiasPago => :dias_pago, P_PeriodoGracia => :gracia, P_TipoCuota => :tipo_cuota, pNCuota => :n_cuota, P_Primero => LAST_DAY(ADD_MONTHS(TO_DATE(:fecha_prog2, 'DD/MM/YYYY'), 1)), pNumeroCuota => :out_num, pFechaCancelacion => :out_fecha, pInteres => :out_int, pReajuste => :out_reaj, pAmortizacion => :out_amor, pMontoCuota => :out_monto_cuota, pSaldo => :out_saldo); END;";
+
+$stmtC = oci_parse($conn, $sqlCalc);
+oci_bind_by_name($stmtC, ":tipo_interes", $tipoInteres);
+oci_bind_by_name($stmtC, ":condicion", $condicion);
+oci_bind_by_name($stmtC, ":fecha_prog", $fechaInicio); 
+oci_bind_by_name($stmtC, ":fecha_prog2", $fechaInicio); // Bind doble seguro
+oci_bind_by_name($stmtC, ":monto", $montoSol);
+oci_bind_by_name($stmtC, ":cuotas", $numCuotas);
+oci_bind_by_name($stmtC, ":tipo_tarifa", $tipoTarifa);
+oci_bind_by_name($stmtC, ":tarifa", $tasaInteres);
+oci_bind_by_name($stmtC, ":forma_degra", $formaDegra);
+oci_bind_by_name($stmtC, ":degra", $degra);
+oci_bind_by_name($stmtC, ":dias_pago", $diasPago);
+oci_bind_by_name($stmtC, ":gracia", $gracia);
+oci_bind_by_name($stmtC, ":tipo_cuota", $tipoCuota);
+oci_bind_by_name($stmtC, ":n_cuota", $nCuota);
+
+// Variables OUT de tamaño seguro
+oci_bind_by_name($stmtC, ":out_num", $out_num, 8000);
+oci_bind_by_name($stmtC, ":out_fecha", $out_fecha, 8000);
+oci_bind_by_name($stmtC, ":out_int", $out_int, 8000);
+oci_bind_by_name($stmtC, ":out_reaj", $out_reaj, 8000);
+oci_bind_by_name($stmtC, ":out_amor", $out_amor, 8000);
+oci_bind_by_name($stmtC, ":out_monto_cuota", $out_monto_cuota, 8000);
+oci_bind_by_name($stmtC, ":out_saldo", $out_saldo, 8000);
+
+// Forzamos la ejecución para capturar el error si ocurre
+if (!oci_execute($stmtC)) {
+    $e = oci_error($stmtC);
+    die("Error crítico de Oracle al calcular: " . $e['message']);
+}
+
+// Limpiamos la salida
+$out_num = trim($out_num ?? '');
+if (empty($out_num)) {
+    die("Error: El paquete matemático devolvió un cronograma vacío. Verifica la información del préstamo.");
+}
+
+$arrNum = explode('@', rtrim($out_num, '@'));
+$arrFec = explode('@', rtrim($out_fecha, '@'));
+$arrInt = explode('@', rtrim($out_int, '@'));
+$arrAmo = explode('@', rtrim($out_amor, '@'));
+$arrMonto = explode('@', rtrim($out_monto_cuota, '@'));
+
+// =======================================================================
+// 3. DIBUJAR PDF 
+// =======================================================================
+class PDF extends FPDF {
+    function Header() {
+        if(file_exists('logo.png')) $this->Image('logo.png', 10, 8, 22);
+        $this->SetFont('Arial', 'B', 14); $this->SetTextColor(33, 64, 154);
+        $this->Cell(0, 5, utf8_decode('COOPERATIVA DE SERVICIOS MÚLTIPLES "MANUEL POLO JIMÉNEZ"'), 0, 1, 'C');
+        $this->SetFont('Arial', 'B', 11); $this->SetFillColor(240); 
+        $this->Ln(4);
+        $this->Cell(0, 7, 'CRONOGRAMA DE PAGOS OFICIAL', 0, 1, 'C', true);
+        $this->Ln(4);
+    }
+}
+
+$pdf = new PDF();
+$pdf->AddPage();
+$pdf->SetFont('Arial', 'B', 9);
+$pdf->SetFillColor(235, 240, 245);
+$pdf->Cell(0, 6, ' DETALLES DEL PRESTAMO', 0, 1, 'L', true);
+$pdf->Ln(2);
+
+$pdf->SetFont('Arial', '', 9);
+$pdf->Cell(35, 6, utf8_decode('Tipo de Préstamo:'), 0, 0); $pdf->SetFont('Arial', 'B', 9); $pdf->Cell(65, 6, utf8_decode($prestamo['PRESTAMO']), 0, 0);
+$pdf->SetFont('Arial', '', 9);
+$pdf->Cell(40, 6, 'Tasa Efectiva Mensual:', 0, 0); $pdf->Cell(40, 6, $tasaInteres.' %', 0, 1);
+
+$pdf->Cell(35, 6, 'Monto Otorgado:', 0, 0);; $pdf->SetTextColor(0, 128, 0); $pdf->SetFont('Arial', 'B', 9); $pdf->Cell(65, 6, 'S/ '.number_format($montoSol, 2), 0, 0);
+$pdf->SetTextColor(0); $pdf->SetFont('Arial', '', 9);
+$pdf->Cell(40, 6, 'Nro. de Cuotas:', 0, 0); $pdf->Cell(40, 6, $numCuotas.' Meses', 0, 1);
+$pdf->Ln(4);
+
+// Cabecera de Tabla
+$pdf->SetFont('Arial', 'B', 9);
+$pdf->Cell(0, 6, ' TABLA DE AMORTIZACION', 0, 1, 'L', true);
+$pdf->Ln(1);
+
+$header = ['Cuota', 'Vencimiento', 'Amortizacion', 'Interes', 'Cuota Total', 'Límite Bloqueo'];
+$w = [15, 30, 30, 25, 30, 60];
+$pdf->SetFont('Arial', 'B', 8); $pdf->SetFillColor(33, 64, 154); $pdf->SetTextColor(255);
+for($i=0; $i<count($header); $i++) $pdf->Cell($w[$i], 7, utf8_decode($header[$i]), 1, 0, 'C', true);
+$pdf->Ln();
+
+$pdf->SetFont('Arial', '', 8); $pdf->SetTextColor(0);
+$fill = false;
+$totalMonto = 0;
+
+for ($i = 0; $i < count($arrNum); $i++) {
+    // Protección si algún array viene vacío
+    if (empty($arrNum[$i])) continue;
+
+    $fechaReg = substr($arrFec[$i], 0, 2) . '/' . substr($arrFec[$i], 2, 2) . '/' . substr($arrFec[$i], 4, 4);
+    $mesAnio = substr($arrFec[$i], 2, 6); 
+    $fechaBloqueo = $diaBloqueo . '/' . substr($mesAnio, 0, 2) . '/' . substr($mesAnio, 2, 4);
+    $totalMonto += (float)$arrMonto[$i];
+
+    // LA MAGIA VISUAL: Si la cuota ya fue pagada, la pintamos de gris
+    if ((int)$arrNum[$i] <= $cuotasPagadas) {
+        $pdf->SetTextColor(150, 150, 150); // Gris claro
+    } else {
+        $pdf->SetTextColor(0); // Negro para lo que falta pagar
+    }
+
+    $pdf->SetFillColor(245);
+    $pdf->Cell($w[0], 6, $arrNum[$i], 'LR', 0, 'C', $fill);
+    $pdf->Cell($w[1], 6, $fechaReg, 'LR', 0, 'C', $fill);
+    $pdf->Cell($w[2], 6, number_format((float)$arrAmo[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->Cell($w[3], 6, number_format((float)$arrInt[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->SetFont('Arial', 'B', 8);
+    $pdf->Cell($w[4], 6, number_format((float)$arrMonto[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->SetFont('Arial', '', 8);
+    
+    // El límite de bloqueo en rojo, pero gris si ya está pagada la cuota
+    if ((int)$arrNum[$i] <= $cuotasPagadas) {
+        $pdf->SetTextColor(150, 150, 150);
+        $pdf->Cell($w[5], 6, 'PAGADO', 'LR', 0, 'C', $fill);
+    } else {
+        $pdf->SetTextColor(190, 0, 0);
+        $pdf->Cell($w[5], 6, 'Hasta el ' . $fechaBloqueo, 'LR', 0, 'C', $fill);
+    }
+    
+    $pdf->SetTextColor(0);
+    $pdf->Ln();
+    $fill = !$fill;
+}
+$pdf->Cell(array_sum($w), 0, '', 'T');
+$pdf->Ln(2);
+
+$pdf->SetFont('Arial', 'B', 9);
+$pdf->Cell(100, 6, 'TOTALES ESTIMADOS:', 0, 0, 'R');
+$pdf->Cell(30, 6, 'S/ ' . number_format($totalMonto, 2), 0, 1, 'R');
+
+oci_close($conn);
+$pdf->Output('I', 'Cronograma_Real_'.$nsa.'.pdf');
+?>
