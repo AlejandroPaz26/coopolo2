@@ -51,19 +51,55 @@ if (!$prestamo) {
 }
 
 // === EL BLINDAJE: Si viene nulo, le ponemos el valor por defecto ===
-$diaBloqueo   = str_pad(trim($prestamo['DIA_BLOQUEO'] ?? '19'), 2, '0', STR_PAD_LEFT);
-$cuotasPagadas= (int)($prestamo['CUOTASPAGADAS'] ?? 0);
-$fechaInicio  = $prestamo['FECHA_INICIO'] ?? date('d/m/Y');
-$montoSol = (float)($prestamo['MONTOOTORGADO'] ?? $prestamo['MONTOSOLICITADO'] ?? 0);
-$numCuotas    = (int)($prestamo['NUMEROCUOTAS'] ?? 1);
-$tasaInteres  = (float)($prestamo['TASAINTERES'] ?? 0);
-$condicion    = (int)($prestamo['CONDICION'] ?? 1);
-$formaDegra   = (int)($prestamo['FORMADEGRAVAMEN'] ?? 2);
-$degra        = (float)($prestamo['DEGRAVAMEN'] ?? 0);
+$diaBloqueo     = str_pad(trim($prestamo['DIA_BLOQUEO'] ?? '19'), 2, '0', STR_PAD_LEFT);
+$cuotasPagadas  = (int)($prestamo['CUOTASPAGADAS'] ?? 0);
+$fechaInicio    = $prestamo['FECHA_INICIO'] ?? date('d/m/Y');
+
+// 1. Datos base del préstamo
+$montoSol       = (float)($prestamo['MONTOSOLICITADO'] ?? 0);
+$numCuotas      = (int)($prestamo['NUMEROCUOTAS'] ?? 1);
+$tasaInteres    = (float)($prestamo['TASAINTERES'] ?? 0);
+$condicion      = (int)($prestamo['CONDICION'] ?? 1);
+$diasPago       = (int)($prestamo['DIASPAGO'] ?? 30);
+$gracia         = (int)($prestamo['PERIODOGRACIA'] ?? 0);
+$tipoCuota      = (int)($prestamo['TIPOCUOTA'] ?? 2);
+$tipoTarifa     = 2; 
+$nCuota         = 1;
+
+// 2. FORZAMOS el Tipo 3 (Sistema Francés / Cuota Constante)
+$tipoInteres    = 3; 
+
+// 3. Extraemos la cuota oficial
+$montoCuotaReal = (float)($prestamo['MONTOCUOTA'] ?? 0);
+
+// 4. Variables de desgravamen originales
+$formaDegra     = (int)($prestamo['FORMADEGRAVAMEN'] ?? 2);
+$degra          = (float)($prestamo['DEGRAVAMEN'] ?? 0);
+
+// =======================================================================
+// MAGIA FINANCIERA: AUTO-CORRECCIÓN DE DESGRAVAMEN / GASTOS OCULTOS
+// =======================================================================
+// Ahora sí, PHP ya conoce $montoCuotaReal antes de hacer el cálculo
+if ($montoCuotaReal > 0 && $tasaInteres > 0 && $tipoInteres == 3 && $numCuotas > 0) {
+    $tasaDecimal = $tasaInteres / 100;
+    
+    // Ingeniería Inversa: ¿Cuánto capital REAL se necesita para generar la cuota exacta?
+    $factor = (1 - pow(1 + $tasaDecimal, -$numCuotas)) / $tasaDecimal;
+    $capitalRealNecesario = $montoCuotaReal * $factor;
+    
+    // Si el capital necesario es mayor al solicitado, la diferencia es el Desgravamen oculto
+    if ($capitalRealNecesario > $montoSol && $degra == 0) {
+        $degra = round($capitalRealNecesario - $montoSol, 2);
+        $formaDegra = 2; // El código 2 obliga a Oracle a sumarle este seguro al capital
+    }
+}
+
 $diasPago     = (int)($prestamo['DIASPAGO'] ?? 30);
 $gracia       = (int)($prestamo['PERIODOGRACIA'] ?? 0);
 $tipoCuota    = (int)($prestamo['TIPOCUOTA'] ?? 2);
-$tipoInteres = (int)($prestamo['TIPO_INTERES_REAL'] ?? 2);
+// Cambiamos el respaldo al Tipo 3 (Interés al Rebatir - Cuota Fija / Francés)
+$tipoInteres = 3;// Extraemos la cuota real para tenerla como referencia
+$montoCuotaReal = (float)($prestamo['MONTOCUOTA'] ?? 0);
 $tipoTarifa   = 2; 
 $nCuota       = 1;
 
@@ -145,6 +181,8 @@ $pdf->Cell(40, 6, 'Tasa Efectiva Mensual:', 0, 0); $pdf->Cell(40, 6, $tasaIntere
 $pdf->Cell(35, 6, 'Monto Otorgado:', 0, 0);; $pdf->SetTextColor(0, 128, 0); $pdf->SetFont('Arial', 'B', 9); $pdf->Cell(65, 6, 'S/ '.number_format($montoSol, 2), 0, 0);
 $pdf->SetTextColor(0); $pdf->SetFont('Arial', '', 9);
 $pdf->Cell(40, 6, 'Nro. de Cuotas:', 0, 0); $pdf->Cell(40, 6, $numCuotas.' Meses', 0, 1);
+$pdf->Cell(35, 6, 'Cuota Mensual:', 0, 0); $pdf->SetFont('Arial', 'B', 9); $pdf->Cell(65, 6, 'S/ '.number_format($montoCuotaReal, 2), 0, 1);
+$pdf->SetFont('Arial', '', 9);
 $pdf->Ln(4);
 
 // Cabecera de Tabla
