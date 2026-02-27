@@ -271,7 +271,7 @@ REGLAS ESTRICTAS:
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyA3zTlVYT9FbzueiL4dPz-yqAt3RbiAX8k';
+$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------

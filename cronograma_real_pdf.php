@@ -10,15 +10,16 @@ $nombrePrestamo = $_GET['prestamo'] ?? '';
 if (empty($nsa) || empty($nombrePrestamo)) die("Error: Faltan datos.");
 
 // =======================================================================
-// 1. OBTENER LOS DATOS ORIGINALES DEL DESEMBOLSO
+// 1. OBTENER LOS DATOS ORIGINALES DEL DESEMBOLSO (VERSIÓN DEFINITIVA)
 // =======================================================================
 $sqlPrestamo = "SELECT * FROM (
                     SELECT S.NUMEROCUENTA, S.PERIODO, S.NUMEROSOLICITUD,
                            S.PRESTAMO, S.MONTOSOLICITADO, S.MONTOOTORGADO, S.NUMEROCUOTAS, S.MONTOCUOTA, S.SALDOPRESTAMO,
                            S.CUOTASPAGADAS, 
                            TO_CHAR(NVL(S.FECHAPROGRAMACION, S.FECHASOLICITUD), 'DD/MM/YYYY') AS FECHA_INICIO,
-                           SP.TASAINTERES, SP.CONDICION, SP.FORMADEGRAVAMEN, SP.DEGRAVAMEN, 
+                           SP.TASAINTERES, SP.FORMADEGRAVAMEN, SP.DEGRAVAMEN, 
                            SP.DIASPAGO, SP.PERIODOGRACIA, SP.TIPOCUOTA,
+                           PR.CONDICION AS CONDICION_REAL, -- El dato maestro de la tabla PRESTAMO
                            NVL(PD.TIPOINTERES, 2) AS TIPO_INTERES_REAL,
                            (SELECT NOMBRESCOMPLETOS FROM WEBLOGIN WHERE C_SOCIO = S.NSA AND ROWNUM=1) AS NOMBRE,
                            NVL(SY9.TBLDESCRI, '19') AS DIA_BLOQUEO
@@ -27,6 +28,10 @@ $sqlPrestamo = "SELECT * FROM (
                       ON S.NUMEROCUENTA = SP.NUMEROCUENTA 
                      AND S.PERIODO = SP.PERIODO 
                      AND S.NUMEROSOLICITUD = SP.NUMEROSOLICITUD
+                    JOIN SISGODBA.PRESTAMO PR -- Unimos la tabla maestra
+                      ON S.NUMEROCUENTA = PR.NUMEROCUENTA
+                     AND S.PERIODO = PR.PERIODO
+                     AND S.NUMEROSOLICITUD = PR.NUMEROSOLICITUD
                     LEFT JOIN SISGODBA.PRESTAMODETALLE PD 
                       ON SP.PERIODO = PD.PERIODOSOLICITUD 
                      AND SP.NUMEROSOLICITUD = PD.NUMEROSOLICITUD
@@ -59,7 +64,8 @@ $fechaInicio    = $prestamo['FECHA_INICIO'] ?? date('d/m/Y');
 $montoSol       = (float)($prestamo['MONTOSOLICITADO'] ?? 0);
 $numCuotas      = (int)($prestamo['NUMEROCUOTAS'] ?? 1);
 $tasaInteres    = (float)($prestamo['TASAINTERES'] ?? 0);
-$condicion      = (int)($prestamo['CONDICION'] ?? 1);
+// Usamos la CONDICION_REAL que viene directo de la tabla maestra PRESTAMO
+$condicion      = isset($prestamo['CONDICION_REAL']) && $prestamo['CONDICION_REAL'] !== '' ? (int)$prestamo['CONDICION_REAL'] : 2;
 $diasPago       = (int)($prestamo['DIASPAGO'] ?? 30);
 $gracia         = (int)($prestamo['PERIODOGRACIA'] ?? 0);
 $tipoCuota      = (int)($prestamo['TIPOCUOTA'] ?? 2);
@@ -75,7 +81,6 @@ $montoCuotaReal = (float)($prestamo['MONTOCUOTA'] ?? 0);
 // 4. Variables de desgravamen originales
 $formaDegra     = (int)($prestamo['FORMADEGRAVAMEN'] ?? 2);
 $degra          = (float)($prestamo['DEGRAVAMEN'] ?? 0);
-
 // =======================================================================
 // MAGIA FINANCIERA: AUTO-CORRECCIÓN DE DESGRAVAMEN / GASTOS OCULTOS
 // =======================================================================
@@ -145,11 +150,13 @@ if (empty($out_num)) {
     die("Error: El paquete matemático devolvió un cronograma vacío. Verifica la información del préstamo.");
 }
 
-$arrNum = explode('@', rtrim($out_num, '@'));
-$arrFec = explode('@', rtrim($out_fecha, '@'));
-$arrInt = explode('@', rtrim($out_int, '@'));
-$arrAmo = explode('@', rtrim($out_amor, '@'));
-$arrMonto = explode('@', rtrim($out_monto_cuota, '@'));
+$arrNum   = explode('@', rtrim($out_num ?? '', '@'));
+$arrFec   = explode('@', rtrim($out_fecha ?? '', '@'));
+$arrInt   = explode('@', rtrim($out_int ?? '', '@'));
+$arrAmo   = explode('@', rtrim($out_amor ?? '', '@'));
+$arrMonto = explode('@', rtrim($out_monto_cuota ?? '', '@'));
+$arrReaj  = explode('@', rtrim($out_reaj ?? '', '@'));    
+$arrSaldo = explode('@', rtrim($out_saldo ?? '', '@'));   
 
 // =======================================================================
 // 3. DIBUJAR PDF 
@@ -190,8 +197,8 @@ $pdf->SetFont('Arial', 'B', 9);
 $pdf->Cell(0, 6, ' TABLA DE AMORTIZACION', 0, 1, 'L', true);
 $pdf->Ln(1);
 
-$header = ['Cuota', 'Vencimiento', 'Amortizacion', 'Interes', 'Cuota Total', 'Límite Bloqueo'];
-$w = [15, 30, 30, 25, 30, 60];
+$header = ['Cuota', 'Vencimiento', 'Amortizacion', 'Interes', 'Reajuste', 'Cuota Total', 'Saldo', 'Estado / Limite'];
+$w = [10, 22, 23, 20, 20, 25, 25, 45]; // Total: 180mm. Entra perfecto en la página.
 $pdf->SetFont('Arial', 'B', 8); $pdf->SetFillColor(33, 64, 154); $pdf->SetTextColor(255);
 for($i=0; $i<count($header); $i++) $pdf->Cell($w[$i], 7, utf8_decode($header[$i]), 1, 0, 'C', true);
 $pdf->Ln();
@@ -221,17 +228,23 @@ for ($i = 0; $i < count($arrNum); $i++) {
     $pdf->Cell($w[1], 6, $fechaReg, 'LR', 0, 'C', $fill);
     $pdf->Cell($w[2], 6, number_format((float)$arrAmo[$i], 2), 'LR', 0, 'R', $fill);
     $pdf->Cell($w[3], 6, number_format((float)$arrInt[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->Cell($w[4], 6, number_format((float)$arrReaj[$i], 2), 'LR', 0, 'R', $fill); // NUEVO: Dibuja Reajuste
     $pdf->SetFont('Arial', 'B', 8);
-    $pdf->Cell($w[4], 6, number_format((float)$arrMonto[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->Cell($w[5], 6, number_format((float)$arrMonto[$i], 2), 'LR', 0, 'R', $fill);
     $pdf->SetFont('Arial', '', 8);
+
+    //Saldo del deudor
+    $pdf->SetTextColor(80, 80, 80); 
+    $pdf->Cell($w[6], 6, number_format((float)$arrSaldo[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->SetTextColor(0); // Regresamos al color negro
     
     // El límite de bloqueo en rojo, pero gris si ya está pagada la cuota
     if ((int)$arrNum[$i] <= $cuotasPagadas) {
         $pdf->SetTextColor(150, 150, 150);
-        $pdf->Cell($w[5], 6, 'PAGADO', 'LR', 0, 'C', $fill);
+        $pdf->Cell($w[7], 6, 'PAGADO', 'LR', 0, 'C', $fill);
     } else {
         $pdf->SetTextColor(190, 0, 0);
-        $pdf->Cell($w[5], 6, 'Hasta el ' . $fechaBloqueo, 'LR', 0, 'C', $fill);
+        $pdf->Cell($w[7], 6, 'Hasta el ' . $fechaBloqueo, 'LR', 0, 'C', $fill);
     }
     
     $pdf->SetTextColor(0);

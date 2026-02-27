@@ -93,11 +93,13 @@ if (!oci_execute($stmtC)) {
 }
 
 // Convertimos las respuestas con separador '@' en arreglos de PHP
-$arrNum = explode('@', rtrim($out_num ?? '', '@'));
-$arrFec = explode('@', rtrim($out_fecha ?? '', '@'));
-$arrInt = explode('@', rtrim($out_int ?? '', '@'));
-$arrAmo = explode('@', rtrim($out_amor ?? '', '@'));
+$arrNum   = explode('@', rtrim($out_num ?? '', '@'));
+$arrFec   = explode('@', rtrim($out_fecha ?? '', '@'));
+$arrInt   = explode('@', rtrim($out_int ?? '', '@'));
+$arrAmo   = explode('@', rtrim($out_amor ?? '', '@'));
 $arrMonto = explode('@', rtrim($out_monto_cuota ?? '', '@'));
+$arrReaj  = explode('@', rtrim($out_reaj ?? '', '@'));   // NUEVO: Reajuste
+$arrSaldo = explode('@', rtrim($out_saldo ?? '', '@'));  // NUEVO: Saldo Restante
 
 // =======================================================================
 // 5. DIBUJAR PDF 
@@ -143,8 +145,8 @@ $pdf->SetFont('Arial', 'B', 9);
 $pdf->Cell(0, 6, ' TABLA DE AMORTIZACION PROYECTADA', 0, 1, 'L', true);
 $pdf->Ln(1);
 
-$header = ['Cuota', 'Vencimiento', 'Amortizacion', 'Interes', 'Cuota Total'];
-$w = [15, 35, 40, 40, 40]; // Anchos de columna
+$header = ['Cuota', 'Vencimiento', 'Amortizacion', 'Interes', 'Reajuste', 'Cuota Total', 'Saldo'];
+$w = [12, 25, 28, 25, 25, 30, 35]; // Total: 180mm. Entra perfecto en la página.
 $pdf->SetFont('Arial', 'B', 8); $pdf->SetFillColor(33, 64, 154); $pdf->SetTextColor(255);
 for($i=0; $i<count($header); $i++) $pdf->Cell($w[$i], 7, utf8_decode($header[$i]), 1, 0, 'C', true);
 $pdf->Ln();
@@ -165,10 +167,16 @@ for ($i = 0; $i < count($arrNum); $i++) {
     $pdf->Cell($w[1], 6, $fechaReg, 'LR', 0, 'C', $fill);
     $pdf->Cell($w[2], 6, number_format((float)$arrAmo[$i], 2), 'LR', 0, 'R', $fill);
     $pdf->Cell($w[3], 6, number_format((float)$arrInt[$i], 2), 'LR', 0, 'R', $fill);
-    
+    $pdf->Cell($w[4], 6, number_format((float)$arrReaj[$i], 2), 'LR', 0, 'R', $fill); // NUEVO: Dibuja Reajuste
+
     $pdf->SetFont('Arial', 'B', 8);
     $pdf->Cell($w[4], 6, number_format((float)$arrMonto[$i], 2), 'LR', 0, 'R', $fill);
     $pdf->SetFont('Arial', '', 8);
+
+// Dibuja el Saldo deudor con color un poco más gris si lo deseas
+    $pdf->SetTextColor(80, 80, 80); 
+    $pdf->Cell($w[6], 6, number_format((float)$arrSaldo[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->SetTextColor(0); // Regresamos al color negro
     
     $pdf->Ln();
     $fill = !$fill;
