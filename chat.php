@@ -149,9 +149,15 @@ if (preg_match('/rifa|sorteo|gane|premio|madre|navidad/i', $preguntaUserMin)) {
     $reglaRifa = "MODO 8: RIFAS\n* Si pregunta por rifas, responde EXACTO: $textoRifa";
 }
 
+
+
 // --- BLOQUE 3: PRESTAMOS, CRONOGRAMAS Y BANCOS ---
-if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulacion|tabla|amortizacion|reprogramar|ampliar|refinanciar|pagar|deuda/i', $preguntaUserMin)) {
-    
+ // --- BLOQUE 3: PRESTAMOS, CRONOGRAMAS Y BANCOS ---
+// Convertimos el historial a texto para que PHP sepa de qué estábamos hablando antes
+$contextoConversacion = $preguntaUserMin . " " . strtolower(json_encode($historial));
+
+// Ampliamos las palabras clave y buscamos en todo el contexto
+if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulacion|tabla|amortizacion|reprogramar|ampliar|refinanciar|pagar|deuda|vehicular|pyme|ordinario|cuota|banco|cuenta|soles/i', $contextoConversacion)) {    
     // 1. Obtener Tipos de Préstamos
     $sqlPrestamos = "SELECT TBLCODTAB, TBLCODARG, TBLDESCRI, TBLTARIFA, TBLTOPE FROM VHD_SYST902 WHERE TBLESTADO = 1";
     $stidPrest = oci_parse($conn, $sqlPrestamos);
@@ -190,15 +196,26 @@ if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulaci
     oci_free_statement($stidMis);
     $infoMisPrestamosDb = empty($listaMis) ? "El socio no tiene préstamos activos." : implode("\n", $listaMis);
 
-    // 4. Inyectar Reglas de Préstamos
+     // 4. Inyectar Reglas de Préstamos
     $reglaPrestamos = "
     PRÉSTAMOS ACTIVOS: $infoPrestamosDb
     MIS PRÉSTAMOS ACTUALES: $infoMisPrestamosDb
-    $infoBancos
-    REGLAS DE VALIDACIÓN DE CUENTAS: Si elige Continental (Cod 1), pide cuenta 18 dígitos. Otros bancos pide CCI (20 dígitos). BCP(13-14), Interbank(13), Scotia(10), BN(10-11).
+    BANCOS DISPONIBLES: $infoBancos
+
+    REGLAS DE VALIDACIÓN DE CUENTAS BANCARIAS: 
+    Si elige Continental (Cod 1), pide cuenta de 18 dígitos. Otros bancos pide CCI (20 dígitos). BCP(13-14), Interbank(13), Scotia(10), BN(10-11).
     
     MODO 6: SOLICITUD DE PRÉSTAMO
-    Pide Monto, Banco y Cuenta (valida dígitos). Genera JSON: { \"accion\": \"REGISTRAR_SOLICITUD\", \"codigo_solicitud\": [ID_TAB], \"tipo_prestamo\": [ID_ARG], \"monto\": 1000, \"codigo_banco\": 3, \"cuenta_bancaria\": \"...\" }
+    Si el socio pide un préstamo, muéstrale directamente los tipos de préstamos activos.
+    REGLA VITAL: Para procesar la solicitud, SOLO necesitas recopilar estos 4 datos exactos:
+    1. Tipo de Préstamo (Debe coincidir con la lista).
+    2. Monto solicitado (Número).
+    3. Banco de destino (Debe elegir de la lista).
+    4. Cuenta Bancaria (Validar dígitos).
+
+    MIENTRAS FALTEN DATOS: Pregunta amablemente por el dato que falta. NUNCA generes código JSON todavía.
+    SOLO CUANDO TENGAS LOS 4 DATOS: Tu respuesta DEBE SER EXCLUSIVAMENTE este JSON. ESTÁ ESTRICTAMENTE PROHIBIDO agregar texto, saludos, o decir 'Perfecto' antes o después del JSON:
+    { \"accion\": \"REGISTRAR_SOLICITUD\", \"codigo_solicitud\": [ID_TAB], \"tipo_prestamo\": [ID_ARG], \"monto\": 2000, \"codigo_banco\": 3, \"cuenta_bancaria\": \"...\" }
     
     MODO 11: SIMULACIÓN CRONOGRAMA
     Pide Tipo, Monto y Cuotas. Genera: [ACCION:CRONOGRAMA|TIPO:Navideño|MONTO:2000|CUOTAS:12]
@@ -206,6 +223,7 @@ if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulaci
     MODO 13: CRONOGRAMA REAL (MES A MES)
     Pregunta de cuál de sus préstamos quiere el detalle. Responde con: [ACCION:VER_CRONOGRAMA_REAL|PRESTAMO:Ordinarios]
     ";
+    
 }
 
 // --- BLOQUE 4: PREVISION SOCIAL ---
@@ -271,7 +289,7 @@ REGLAS ESTRICTAS:
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyCXGWtd4_z10v4k6t7GiHuP_D96PZlBq9w';
+$apiKey = 'AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------
@@ -282,10 +300,15 @@ $uiAction = null;
 
 // 1. Borramos cualquier cosa que la IA haya puesto entre <pensamiento> y </pensamiento>
 $respuestaFinal = preg_replace('/<pensamiento>.*?<\/pensamiento>/is', '', $respuestaFinal);
+
+$respuestaFinal = str_replace('```json', '', $respuestaFinal);
+$respuestaFinal = str_replace('```', '', $respuestaFinal);
 // 2. Por si acaso sigue terca y usa SILENT THOUGHT, lo borramos también (hasta el siguiente punto o salto de línea)
 $respuestaFinal = preg_replace('/SILENT THOUGHT:.*?(?=\n\n|[A-Z¡¿])/is', '', $respuestaFinal);
 // 3. Limpiamos espacios en blanco o saltos de línea sobrantes
 $respuestaFinal = trim($respuestaFinal);
+
+
 
 if (strpos($respuestaRaw, '[ACTIVAR_MODO_SECRETO]') !== false) {
 $uiAction = "ACTIVAR_PASSWORD";
@@ -307,6 +330,13 @@ if (!empty($matches[0])) {
     // Limpiamos posibles errores invisibles antes de decodificar
     $jsonLimpio = trim($matches[0]);
     $jsonDetectado = json_decode($jsonLimpio, true);
+
+    $respuestaFinal = str_replace($matches[0], '', $respuestaFinal);
+    $respuestaFinal = trim($respuestaFinal);
+
+    if (empty($respuestaFinal)) {
+        $respuestaFinal = "Procesando tu solicitud, un momento por favor...";
+    }
 }
 // =======================================================
 
@@ -610,17 +640,18 @@ curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
 curl_setopt($ch, CURLOPT_PROXY, '192.168.10.250:8080');
 curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
 $response = curl_exec($ch);
+$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
 if(curl_errno($ch)){ return "Error CURL: " . curl_error($ch); }
 curl_close($ch);
 
 $json = json_decode($response, true);
- if (isset($json['candidates'][0]['content']['parts'][0]['text'])) {
-        return $json['candidates'][0]['content']['parts'][0]['text'];
-    } else {
-        // Si hay un error, le pedimos a PHP que nos imprima exactamente qué dijo Google
-        return "❌ Error API. El servidor de Google respondió esto: " . $response;
-    }
+if (isset($json['candidates'][0]['content']['parts'][0]['text'])) {
+    return $json['candidates'][0]['content']['parts'][0]['text'];
+} else {
+    // NUEVO: Imprimimos el código HTTP para saber qué falló
+    return "❌ Error API (Código HTTP: $httpCode). Respuesta de Google: " . $response;
+}
 
 
 
