@@ -3669,5 +3669,338 @@ Presidente – Comité de Educación
 Secretario – Comité de Educación
 
 ------------------------------------------------
+RESUMEN EJECUTIVO
+
+Cooperativa de Servicios Múltiples Manuel Polo Jiménez Ltda. N° 70
+
+1. Naturaleza Jurídica
+
+Persona jurídica de derecho privado.
+
+Sin fines de lucro.
+
+Modalidad: cooperativa de usuarios.
+
+Capital variable e ilimitado.
+
+Responsabilidad limitada al patrimonio social.
+
+Socios responden hasta el monto de sus aportes.
+
+2. Marco Normativo
+
+Se rige por:
+
+Constitución Política del Perú.
+
+Ley General de Cooperativas.
+
+Principios universales del cooperativismo.
+
+Estatuto y reglamentos internos.
+
+Normas supletorias aplicables.
+
+3. Fines y Objetivos
+Fines principales:
+
+Bienestar económico y social de los socios.
+
+Promoción de ayuda mutua.
+
+Desarrollo socioeconómico.
+
+Actividades clave:
+
+Recepción de aportes.
+
+Otorgamiento de créditos.
+
+Proyectos inmobiliarios.
+
+Gestión de financiamiento.
+
+Capacitación cooperativa.
+
+Administración de bienes.
+
+Constitución de asociaciones.
+
+4. Principios Cooperativos
+
+Adhesión voluntaria.
+
+Control democrático.
+
+Participación económica.
+
+Autonomía.
+
+Educación.
+
+Cooperación entre cooperativas.
+
+Compromiso comunitario.
+
+5. SOCIOS
+Requisitos de admisión
+
+Solicitud formal.
+
+Autorización de descuento por planilla.
+
+No mayor de 60 años.
+
+No estar reportado negativamente en central de riesgo.
+
+No haber sido excluido previamente.
+
+Aprobación por el Consejo de Administración.
+
+Derechos
+
+Usar servicios.
+
+Elegir y ser elegido.
+
+Impugnar acuerdos.
+
+Presentar propuestas.
+
+Recibir información.
+
+Renunciar voluntariamente.
+
+Obligaciones
+
+Cumplir estatuto y acuerdos.
+
+Estar al día en obligaciones económicas.
+
+Votar en elecciones.
+
+Agotar vía administrativa interna antes de acciones externas.
+
+Pérdida de condición
+
+Renuncia.
+
+Exclusión.
+
+Fallecimiento.
+
+Inhabilidad prolongada.
+
+6. ESTRUCTURA DE GOBIERNO
+Órganos principales
+
+Asamblea General de Delegados (máxima autoridad)
+
+Consejo de Administración
+
+Consejo de Vigilancia
+
+7. ASAMBLEA GENERAL
+Naturaleza
+
+Órgano supremo.
+
+Acuerdos obligan a todos.
+
+Tipos
+
+Ordinaria (anual)
+
+Extraordinaria
+
+Competencias clave
+
+Aprobar estados financieros.
+
+Distribuir excedentes.
+
+Elegir directivos.
+
+Modificar estatuto.
+
+Disolver cooperativa.
+
+Autorizar enajenación de inmuebles.
+
+Quórum
+
+Primera convocatoria: 50% + 1.
+
+Segunda convocatoria: presentes.
+
+Modificaciones importantes: 2/3 del total.
+
+8. CONSEJO DE ADMINISTRACIÓN
+Función principal
+
+Órgano responsable de la gestión administrativa.
+
+Competencias clave
+
+Ejecutar acuerdos de Asamblea.
+
+Nombrar y remover gerente.
+
+Aprobar planes y presupuestos.
+
+Convocar Asamblea.
+
+Crear comités.
+
+Supervisar gerencia.
+
+Conformación
+
+5 titulares.
+
+2 suplentes.
+
+Mandato: 3 años.
+
+Renovación por tercios.
+
+9. CONSEJO DE VIGILANCIA
+Función
+
+Órgano fiscalizador.
+
+Competencias
+
+Supervisar contabilidad.
+
+Vigilar fondos.
+
+Solicitar auditorías.
+
+Convocar Asamblea si corresponde.
+
+Fiscalizar legalidad de actos.
+
+No puede interferir en gestión, solo fiscaliza.
+
+10. COMITÉ ELECTORAL
+
+Órgano autónomo.
+
+Organiza procesos electorales.
+
+Mantiene padrón electoral.
+
+Supervisa elecciones.
+
+11. COMITÉ DE EDUCACIÓN
+
+Capacitación cooperativa.
+
+Difusión institucional.
+
+Promoción de actividades culturales.
+
+12. GERENCIA
+Rol
+
+Máximo funcionario ejecutivo.
+
+Facultades clave
+
+Representación legal.
+
+Ejecución de acuerdos.
+
+Manejo administrativo.
+
+Firma conjunta para operaciones financieras.
+
+Responsabilidad
+
+Responde por:
+
+Daños por negligencia o dolo.
+
+Veracidad contable.
+
+Conservación de fondos.
+
+Cumplimiento de ley y estatuto.
+
+13. RÉGIMEN ECONÓMICO
+Recursos financieros
+
+Aportes de socios.
+
+Préstamos.
+
+Ingresos operativos.
+
+Beneficios con terceros.
+
+Patrimonio
+
+Capital social.
+
+Reserva cooperativa.
+
+Resultados acumulados.
+
+Distribución del remanente
+
+20% mínimo a reserva.
+
+Intereses a socios.
+
+Otros fines aprobados por Asamblea.
+
+14. DISOLUCIÓN
+Voluntaria
+
+Acuerdo de Asamblea Extraordinaria.
+
+Solicitud de 2/3 de socios hábiles.
+
+Obligatoria
+
+Según Ley General de Cooperativas.
+
+15. REGLAS CLAVE PARA ENTRENAMIENTO IA
+
+Si tu IA va a:
+
+Responder consultas legales internas
+
+Validar competencias de órganos
+
+Determinar sanciones
+
+Verificar quórum
+
+Evaluar elegibilidad
+
+Debe aprender estas reglas estructurales:
+
+Jerarquía
+
+Asamblea > Consejo de Administración > Gerencia
+Consejo de Vigilancia fiscaliza pero no administra.
+
+Regla de mayoría
+
+Normal: 50% + 1.
+
+Reformas estructurales: 2/3.
+
+Regla financiera
+
+Mínimo 20% del remanente → Reserva Cooperativa.
+
+Responsabilidad
+
+Directivos responden solidariamente.
+
+Gerente responde por gestión y contabilidad.
 
 ----------------------------------------------

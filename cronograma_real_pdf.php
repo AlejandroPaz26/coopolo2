@@ -19,7 +19,11 @@ $sqlPrestamo = "SELECT * FROM (
                            TO_CHAR(NVL(S.FECHAPROGRAMACION, S.FECHASOLICITUD), 'DD/MM/YYYY') AS FECHA_INICIO,
                            SP.TASAINTERES, SP.FORMADEGRAVAMEN, SP.DEGRAVAMEN, 
                            SP.DIASPAGO, SP.PERIODOGRACIA, SP.TIPOCUOTA,
-                           PR.CONDICION AS CONDICION_REAL, -- El dato maestro de la tabla PRESTAMO
+                           PR.CONDICION AS CONDICION_REAL, 
+                        -- El dato maestro de la tabla PRESTAMO
+                        PR.REAJUSTE AS REAJUSTE_OFICIAL,
+                        PR.TOTALREAJUSTE AS TOTALREAJUSTE_OFICIAL,
+                        PR.MONTOCUOTA AS CUOTA_OFICIAL,
                            NVL(PD.TIPOINTERES, 2) AS TIPO_INTERES_REAL,
                            (SELECT NOMBRESCOMPLETOS FROM WEBLOGIN WHERE C_SOCIO = S.NSA AND ROWNUM=1) AS NOMBRE,
                            NVL(SY9.TBLDESCRI, '19') AS DIA_BLOQUEO
@@ -64,6 +68,12 @@ $fechaInicio    = $prestamo['FECHA_INICIO'] ?? date('d/m/Y');
 $montoSol       = (float)($prestamo['MONTOSOLICITADO'] ?? 0);
 $numCuotas      = (int)($prestamo['NUMEROCUOTAS'] ?? 1);
 $tasaInteres    = (float)($prestamo['TASAINTERES'] ?? 0);
+
+// Extraemos la cuota y reajustes OFICIALES de la tabla maestra
+$cuotaOficial = (float)($prestamo['CUOTA_OFICIAL'] ?? $prestamo['MONTOCUOTA']);
+$reajusteOficial = (float)($prestamo['REAJUSTE_OFICIAL'] ?? 0);
+$totalReajusteOficial = (float)($prestamo['TOTALREAJUSTE_OFICIAL'] ?? 0);
+
 // Usamos la CONDICION_REAL que viene directo de la tabla maestra PRESTAMO
 $condicion      = isset($prestamo['CONDICION_REAL']) && $prestamo['CONDICION_REAL'] !== '' ? (int)$prestamo['CONDICION_REAL'] : 2;
 $diasPago       = (int)($prestamo['DIASPAGO'] ?? 30);
@@ -111,13 +121,56 @@ $nCuota       = 1;
 // =======================================================================
 // 2. EJECUTAR LA CALCULADORA
 // =======================================================================
-$sqlCalc = "BEGIN IM\$_CRONOGRAMA.TRAMA(P_TipoInteres => :tipo_interes, P_Condicion => :condicion, P_Fecha => TO_DATE(:fecha_prog, 'DD/MM/YYYY'), P_Monto => :monto, P_NumeroCuotas => :cuotas, P_TipoTarifa => :tipo_tarifa, P_Tarifa => :tarifa, P_FormaDegravamen => :forma_degra, P_Degravamen => :degra, P_DiasPago => :dias_pago, P_PeriodoGracia => :gracia, P_TipoCuota => :tipo_cuota, pNCuota => :n_cuota, P_Primero => LAST_DAY(ADD_MONTHS(TO_DATE(:fecha_prog2, 'DD/MM/YYYY'), 1)), pNumeroCuota => :out_num, pFechaCancelacion => :out_fecha, pInteres => :out_int, pReajuste => :out_reaj, pAmortizacion => :out_amor, pMontoCuota => :out_monto_cuota, pSaldo => :out_saldo); END;";
+
+$sqlCalc = "BEGIN IM\$_CRONOGRAMA.TRAMA(P_TipoInteres => :tipo_interes, P_Condicion => :condicion, P_Fecha => TO_DATE(:fecha_prog, 'DD/MM/YYYY'), P_Monto => :monto, P_NumeroCuotas => :cuotas, P_TipoTarifa => :tipo_tarifa, P_Tarifa => :tarifa, P_FormaDegravamen => :forma_degra, P_Degravamen => :degra, P_DiasPago => :dias_pago, P_PeriodoGracia => :gracia, P_TipoCuota => :tipo_cuota, pNCuota => :n_cuota, P_Primero => TO_DATE(:fecha_primera, 'DD/MM/YYYY'), pNumeroCuota => :out_num, pFechaCancelacion => :out_fecha, pInteres => :out_int, pReajuste => :out_reaj, pAmortizacion => :out_amor, pMontoCuota => :out_monto_cuota, pSaldo => :out_saldo); END;";
+// 1. Obtenemos la fecha original de la base de datos (Ej: '13/02/2026')
+$fechaInicioOriginal = $prestamo['FECHA_INICIO'] ?? date('d/m/Y');
+
+// =======================================================================
+// =======================================================================
+// REGLA DE NEGOCIO: CIERRE DE PLANILLA Y FECHA DE PRIMERA CUOTA
+// =======================================================================
+$fechaInicioOriginal = $prestamo['FECHA_INICIO'] ?? date('d/m/Y');
+$timestampInicio = strtotime(str_replace('/', '-', $fechaInicioOriginal));
+
+// 1. Enviamos la fecha real exacta para que Oracle calcule los 39 días perfectos (10.83 de reajuste)
+$fechaParaOracle = $fechaInicioOriginal;
+
+// PARCHE ANTIFALLOS: Declaramos esta variable para que la línea 153 no tire error
+$fechaInicioAjustada = $fechaParaOracle; 
+
+// 2. Aplicamos la regla del "Salto de Mes" (Cierre de Planilla)
+$diaDesembolso = (int)date('d', $timestampInicio);
+$diaBloqueoBase = (int)($prestamo['DIA_BLOQUEO'] ?? 19);
+$diaCorteReal = $diaBloqueoBase + 2; 
+
+if ($condicion == 1 && $diaDesembolso > $diaCorteReal) {
+    $mesesASumar = 2;
+} else {
+    $mesesASumar = 1;
+}
+
+$mesObjetivo = (int)date('m', $timestampInicio) + $mesesASumar;
+$anioObjetivo = (int)date('Y', $timestampInicio);
+
+if ($mesObjetivo > 12) {
+    $mesObjetivo -= 12;
+    $anioObjetivo++;
+}
+
+$ultimoDiaMes = date('t', strtotime("$anioObjetivo-$mesObjetivo-01"));
+$fechaPrimeraCuota = sprintf("%02d/%02d/%04d", $ultimoDiaMes, $mesObjetivo, $anioObjetivo);
+
+
+// 3. Esta es la variable que ahora debes "bindear" (oci_bind_by_name) al parámetro P_Fecha
+$fechaParaOracle = $fechaInicioAjustada;
 
 $stmtC = oci_parse($conn, $sqlCalc);
 oci_bind_by_name($stmtC, ":tipo_interes", $tipoInteres);
 oci_bind_by_name($stmtC, ":condicion", $condicion);
-oci_bind_by_name($stmtC, ":fecha_prog", $fechaInicio); 
-oci_bind_by_name($stmtC, ":fecha_prog2", $fechaInicio); // Bind doble seguro
+oci_bind_by_name($stmtC, ":fecha_prog", $fechaParaOracle); 
+// VINCULAMOS LA NUEVA FECHA INTELIGENTE
+oci_bind_by_name($stmtC, ":fecha_primera", $fechaPrimeraCuota); 
 oci_bind_by_name($stmtC, ":monto", $montoSol);
 oci_bind_by_name($stmtC, ":cuotas", $numCuotas);
 oci_bind_by_name($stmtC, ":tipo_tarifa", $tipoTarifa);
@@ -162,6 +215,11 @@ $arrSaldo = explode('@', rtrim($out_saldo ?? '', '@'));
 // 3. DIBUJAR PDF 
 // =======================================================================
 class PDF extends FPDF {
+
+
+    
+
+
     function Header() {
         if(file_exists('logo.png')) $this->Image('logo.png', 10, 8, 22);
         $this->SetFont('Arial', 'B', 14); $this->SetTextColor(33, 64, 154);
@@ -175,6 +233,23 @@ class PDF extends FPDF {
 
 $pdf = new PDF();
 $pdf->AddPage();
+// ... (tu código donde configuras FPDF, AddPage, Título, etc.) ...
+
+// Dibujamos los datos del socio
+$pdf->SetFont('Arial', 'B', 10);
+$pdf->Cell(35, 6, 'Socio:', 0, 0, 'L');
+$pdf->SetFont('Arial', '', 10);
+// Usamos utf8_decode para que las Ñ y tildes del nombre salgan perfectas
+$pdf->Cell(0, 6, utf8_decode($prestamo['NOMBRE'] ?? 'SOCIO NO REGISTRADO'), 0, 1, 'L');
+
+$pdf->SetFont('Arial', 'B', 10);
+$pdf->Cell(35, 6, 'Nro. Serie (NSA):', 0, 0, 'L');
+$pdf->SetFont('Arial', '', 10);
+$pdf->Cell(0, 6, $nsa, 0, 1, 'L');
+
+// Agregamos un salto de línea pequeño antes de seguir con los datos del préstamo
+$pdf->Ln(4);
+
 $pdf->SetFont('Arial', 'B', 9);
 $pdf->SetFillColor(235, 240, 245);
 $pdf->Cell(0, 6, ' DETALLES DEL PRESTAMO', 0, 1, 'L', true);
@@ -206,39 +281,66 @@ $pdf->Ln();
 $pdf->SetFont('Arial', '', 8); $pdf->SetTextColor(0);
 $fill = false;
 $totalMonto = 0;
+$saldoDeudorActual = $montoSol;
 
 for ($i = 0; $i < count($arrNum); $i++) {
-    // Protección si algún array viene vacío
-    if (empty($arrNum[$i])) continue;
+    // Protección estricta
+    if (empty($arrNum[$i]) || !isset($arrFec[$i]) || !isset($arrInt[$i])) continue;
 
     $fechaReg = substr($arrFec[$i], 0, 2) . '/' . substr($arrFec[$i], 2, 2) . '/' . substr($arrFec[$i], 4, 4);
     $mesAnio = substr($arrFec[$i], 2, 6); 
     $fechaBloqueo = $diaBloqueo . '/' . substr($mesAnio, 0, 2) . '/' . substr($mesAnio, 2, 4);
-    $totalMonto += (float)$arrMonto[$i];
+    
+    // -------------------------------------------------------------
+    // LA MAGIA DE LA VERDAD ABSOLUTA
+    // -------------------------------------------------------------
+    $interesFila = (float)$arrInt[$i]; // Tomamos el interés exacto de la calculadora
+    $reajusteFila = $reajusteOficial;  // Imponemos el reajuste oficial de la BD
+    
+    // Ajuste de los céntimos en la última cuota (Ej: 2.15 * 24 = 51.60, falta 0.01 para 51.61)
+    if ($i == count($arrNum) - 1) {
+        $reajusteFila = $totalReajusteOficial - ($reajusteOficial * ($numCuotas - 1));
+    }
+    
+    $cuotaFila = $cuotaOficial; // Imponemos la cuota exacta de la BD
+    
+    // Matemática pura: Despejamos la amortización para que la suma sea perfecta
+    $amortizacionFila = $cuotaFila - $interesFila - $reajusteFila;
+    
+    $saldoDeudorActual -= $amortizacionFila; // Descontamos del saldo maestro
+    $totalMonto += $cuotaFila;
+    
+    // Evitamos que por redondeo de céntimos el saldo final quede en -0.01 o 0.01
+    if ($i == count($arrNum) - 1 && abs($saldoDeudorActual) < 0.5) {
+        $saldoDeudorActual = 0;
+    }
+    // -------------------------------------------------------------
 
-    // LA MAGIA VISUAL: Si la cuota ya fue pagada, la pintamos de gris
+    // Colores de pagado o no pagado
     if ((int)$arrNum[$i] <= $cuotasPagadas) {
-        $pdf->SetTextColor(150, 150, 150); // Gris claro
+        $pdf->SetTextColor(150, 150, 150);
     } else {
-        $pdf->SetTextColor(0); // Negro para lo que falta pagar
+        $pdf->SetTextColor(0);
     }
 
     $pdf->SetFillColor(245);
     $pdf->Cell($w[0], 6, $arrNum[$i], 'LR', 0, 'C', $fill);
     $pdf->Cell($w[1], 6, $fechaReg, 'LR', 0, 'C', $fill);
-    $pdf->Cell($w[2], 6, number_format((float)$arrAmo[$i], 2), 'LR', 0, 'R', $fill);
-    $pdf->Cell($w[3], 6, number_format((float)$arrInt[$i], 2), 'LR', 0, 'R', $fill);
-    $pdf->Cell($w[4], 6, number_format((float)$arrReaj[$i], 2), 'LR', 0, 'R', $fill); // NUEVO: Dibuja Reajuste
+    
+    // Imprimimos nuestras variables perfectas
+    $pdf->Cell($w[2], 6, number_format($amortizacionFila, 2), 'LR', 0, 'R', $fill);
+    $pdf->Cell($w[3], 6, number_format($interesFila, 2), 'LR', 0, 'R', $fill);
+    $pdf->Cell($w[4], 6, number_format($reajusteFila, 2), 'LR', 0, 'R', $fill); 
+    
     $pdf->SetFont('Arial', 'B', 8);
-    $pdf->Cell($w[5], 6, number_format((float)$arrMonto[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->Cell($w[5], 6, number_format($cuotaFila, 2), 'LR', 0, 'R', $fill);
     $pdf->SetFont('Arial', '', 8);
 
-    //Saldo del deudor
+    // Saldo del deudor
     $pdf->SetTextColor(80, 80, 80); 
-    $pdf->Cell($w[6], 6, number_format((float)$arrSaldo[$i], 2), 'LR', 0, 'R', $fill);
-    $pdf->SetTextColor(0); // Regresamos al color negro
+    $pdf->Cell($w[6], 6, number_format($saldoDeudorActual, 2), 'LR', 0, 'R', $fill);
     
-    // El límite de bloqueo en rojo, pero gris si ya está pagada la cuota
+    // El límite de bloqueo
     if ((int)$arrNum[$i] <= $cuotasPagadas) {
         $pdf->SetTextColor(150, 150, 150);
         $pdf->Cell($w[7], 6, 'PAGADO', 'LR', 0, 'C', $fill);
@@ -251,6 +353,7 @@ for ($i = 0; $i < count($arrNum); $i++) {
     $pdf->Ln();
     $fill = !$fill;
 }
+
 $pdf->Cell(array_sum($w), 0, '', 'T');
 $pdf->Ln(2);
 

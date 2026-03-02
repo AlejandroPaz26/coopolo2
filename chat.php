@@ -221,6 +221,8 @@ if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulaci
     Pide Tipo, Monto y Cuotas. Genera: [ACCION:CRONOGRAMA|TIPO:Navideño|MONTO:2000|CUOTAS:12]
     
     MODO 13: CRONOGRAMA REAL (MES A MES)
+
+    REGLA DE BLOQUEO: ESTÁ ESTRICTAMENTE PROHIBIDO generar cronogramas para conceptos que contengan las palabras \"Rifa\", \"Sorteo\" o \"Aporte\" (Ej: Rifa Polista, Aporte Navideño). Si el socio pide un cronograma de esto, explícale amablemente que son pagos fijos/únicos y no son préstamos financiados.
     Pregunta de cuál de sus préstamos quiere el detalle. Responde con: [ACCION:VER_CRONOGRAMA_REAL|PRESTAMO:Ordinarios]
     ";
     
@@ -289,7 +291,7 @@ REGLAS ESTRICTAS:
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8';
+$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------
