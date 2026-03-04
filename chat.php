@@ -18,7 +18,7 @@ $id_socio = $input['id_socio'] ?? '';
 $preguntaUser = $input['pregunta'] ?? '';
 $historial = $input['historial'] ?? [];
 
-if(empty($id_socio) || empty($preguntaUser)) {
+if (empty($id_socio) || empty($preguntaUser)) {
     echo json_encode(["respuesta" => "Error: Faltan datos."]);
     exit;
 }
@@ -52,8 +52,8 @@ $correoDb    = "No registrado";
 $telfDb      = "No registrado";
 $areaDb      = null;
 $unidadDb    = 'DESCONOCIDA';
-$saldoAportes= "0.00"; 
-$deudaTotal  = "0.00"; 
+$saldoAportes = "0.00";
+$deudaTotal  = "0.00";
 $fondoRetiro = "0.00";
 
 if ($rowInfo = oci_fetch_array($stidInfo, OCI_ASSOC + OCI_RETURN_NULLS)) {
@@ -63,9 +63,9 @@ if ($rowInfo = oci_fetch_array($stidInfo, OCI_ASSOC + OCI_RETURN_NULLS)) {
     $telfDb      = $rowInfo['TELEFONO'] ?? "No registrado";
     $areaDb      = $rowInfo['AREA'];
     $unidadDb    = $rowInfo['UNIDAD_ASIGNADA'] ?? 'DESCONOCIDA';
-    
+
     // Formateamos los montos financieros directamente
-    $saldoAportes= number_format((float)$rowInfo['APORTE'], 2, '.', '');
+    $saldoAportes = number_format((float)$rowInfo['APORTE'], 2, '.', '');
     $deudaTotal  = number_format((float)$rowInfo['DEUDA'], 2, '.', '');
     $fondoRetiro = number_format((float)$rowInfo['FONDO'], 2, '.', '');
 }
@@ -77,27 +77,36 @@ oci_free_statement($stidInfo);
 // 3. CARGA PEREZOSA (LAZY LOADING) DE SQL Y REGLAS
 // ---------------------------------------------------------
 // Inicializamos variables vacías para que el prompt no falle si no se llenan
-$textoDelegados = ""; $reglaDelegados = "";
-$textoRifa = ""; $reglaRifa = "";
-$infoPrestamosDb = ""; $infoBancos = ""; $infoMisPrestamosDb = "";
-$reglasBancos = ""; $reglaPrestamos = ""; $reglaCronogramas = "";
-$infoPrevision = ""; $reglaPrevision = "";
+$textoDelegados = "";
+$reglaDelegados = "";
+$textoRifa = "";
+$reglaRifa = "";
+$infoPrestamosDb = "";
+$infoBancos = "";
+$infoMisPrestamosDb = "";
+$reglasBancos = "";
+$reglaPrestamos = "";
+$reglaCronogramas = "";
+$infoPrevision = "";
+$reglaPrevision = "";
 
 // Convertimos a minúsculas para buscar palabras clave más fácil
+
 $preguntaUserMin = strtolower($preguntaUser);
 
 // --- BLOQUE 1: DELEGADOS ---
 // --- BLOQUE 1: DELEGADOS ---
-function obtenerDelegadoSocio($conn, $nsa) {
+function obtenerDelegadoSocio($conn, $nsa)
+{
     $sql = "SELECT D.NOMBRES, D.TELEFONO, D.CORREO, D.UNIDADES
             FROM SISGODBA.WEBLOGIN W
             JOIN SISGODBA.VHD_DELEGADOS_WEB D ON W.AREA = D.AREA
             WHERE W.C_SOCIO = :c_socio";
-            
+
     $stmt = oci_parse($conn, $sql);
     oci_bind_by_name($stmt, ":c_socio", $nsa);
     oci_execute($stmt);
-    
+
     $delegados = [];
     while ($row = oci_fetch_assoc($stmt)) {
         $delegados[] = [
@@ -108,11 +117,11 @@ function obtenerDelegadoSocio($conn, $nsa) {
         ];
     }
     oci_free_statement($stmt);
-    
+
     if (empty($delegados)) {
         return "Actualmente no tienes un delegado asignado a tu área.";
     }
-    
+
     $respuesta = "Información de tu Delegado:\n";
     foreach ($delegados as $del) {
         $respuesta .= "- Nombre: " . $del['nombre'] . "\n";
@@ -127,7 +136,7 @@ function obtenerDelegadoSocio($conn, $nsa) {
 if (preg_match('/delegado|representante|encargado/i', $preguntaUserMin)) {
     // Ejecutamos la función usando el ID del socio actual
     $infoDelegado = obtenerDelegadoSocio($conn, $id_socio);
-    
+
     // Le inyectamos la respuesta a Gemini
     $reglaDelegados = "MODO 12 (DELEGADOS):\nSi el socio pregunta por su delegado, responde EXACTAMENTE con esta información:\n" . $infoDelegado;
 }
@@ -144,7 +153,7 @@ if (preg_match('/rifa|sorteo|gane|premio|madre|navidad/i', $preguntaUserMin)) {
         $listaPremios[] = "🎉 **¡{$tipoRifa} {$rowRifa['PERIODO']}!**\nGanaste: **{$rowRifa['DESCRIPCION']}** con el boleto N° **{$rowRifa['NUMERORIFA']}**.";
     }
     oci_free_statement($stidRifa);
-    
+
     $textoRifa = empty($listaPremios) ? "Lamentablemente, no figuras en la lista de ganadores de la rifa." : "¡Felicidades! Eres ganador:\n" . implode("\n", $listaPremios);
     $reglaRifa = "MODO 8: RIFAS\n* Si pregunta por rifas, responde EXACTO: $textoRifa";
 }
@@ -152,12 +161,21 @@ if (preg_match('/rifa|sorteo|gane|premio|madre|navidad/i', $preguntaUserMin)) {
 
 
 // --- BLOQUE 3: PRESTAMOS, CRONOGRAMAS Y BANCOS ---
- // --- BLOQUE 3: PRESTAMOS, CRONOGRAMAS Y BANCOS ---
+// --- BLOQUE 3: PRESTAMOS, CRONOGRAMAS Y BANCOS ---
 // Convertimos el historial a texto para que PHP sepa de qué estábamos hablando antes
-$contextoConversacion = $preguntaUserMin . " " . strtolower(json_encode($historial));
+$textosRecientes = [$preguntaUserMin];
+$numMensajes = count($historial);
+$limite = max(0, $numMensajes - 3); // Extraemos solo los últimos 3 globos de chat
+
+for ($i = $numMensajes - 1; $i >= $limite; $i--) {
+    if (isset($historial[$i]['parts'][0]['text'])) {
+        $textosRecientes[] = strtolower($historial[$i]['parts'][0]['text']);
+    }
+}
+$contextoConversacion = implode(" ", $textosRecientes);
 
 // Ampliamos las palabras clave y buscamos en todo el contexto
-if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulacion|tabla|amortizacion|reprogramar|ampliar|refinanciar|pagar|deuda|vehicular|pyme|ordinario|cuota|banco|cuenta|soles/i', $contextoConversacion)) {    
+if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulacion|tabla|amortizacion|reprogramar|ampliar|refinanciar|pagar|deuda|vehicular|pyme|ordinario|cuota|banco|cuenta|soles/i', $contextoConversacion)) {
     // 1. Obtener Tipos de Préstamos
     $sqlPrestamos = "SELECT TBLCODTAB, TBLCODARG, TBLDESCRI, TBLTARIFA, TBLTOPE FROM VHD_SYST902 WHERE TBLESTADO = 1";
     $stidPrest = oci_parse($conn, $sqlPrestamos);
@@ -190,13 +208,13 @@ if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulaci
     if (@oci_execute($stidMis)) {
         while ($rowMP = oci_fetch_array($stidMis, OCI_ASSOC)) {
             $diaBloqueo = "FECHA DE BLOQUEO HASTA EL : {$rowMP['DIA_BLOQUEO']} DE " . strtoupper(date('F')) . " " . date('Y');
-            $listaMis[] = "- [{$rowMP['CATEGORIA']}] **{$rowMP['NOMBRE_PRESTAMO']}**: Cuota S/".number_format($rowMP['CUOTA_MENSUAL'], 2)." (Saldo: S/".number_format($rowMP['SALDO_TOTAL'], 2)."). Límite: $diaBloqueo";
+            $listaMis[] = "- [{$rowMP['CATEGORIA']}] **{$rowMP['NOMBRE_PRESTAMO']}**: Cuota S/" . number_format($rowMP['CUOTA_MENSUAL'], 2) . " (Saldo: S/" . number_format($rowMP['SALDO_TOTAL'], 2) . "). Límite: $diaBloqueo";
         }
     }
     oci_free_statement($stidMis);
     $infoMisPrestamosDb = empty($listaMis) ? "El socio no tiene préstamos activos." : implode("\n", $listaMis);
 
-     // 4. Inyectar Reglas de Préstamos
+    // 4. Inyectar Reglas de Préstamos
     $reglaPrestamos = "
     PRÉSTAMOS ACTIVOS: $infoPrestamosDb
     MIS PRÉSTAMOS ACTUALES: $infoMisPrestamosDb
@@ -225,7 +243,6 @@ if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulaci
     REGLA DE BLOQUEO: ESTÁ ESTRICTAMENTE PROHIBIDO generar cronogramas para conceptos que contengan las palabras \"Rifa\", \"Sorteo\" o \"Aporte\" (Ej: Rifa Polista, Aporte Navideño). Si el socio pide un cronograma de esto, explícale amablemente que son pagos fijos/únicos y no son préstamos financiados.
     Pregunta de cuál de sus préstamos quiere el detalle. Responde con: [ACCION:VER_CRONOGRAMA_REAL|PRESTAMO:Ordinarios]
     ";
-    
 }
 
 // --- BLOQUE 4: PREVISION SOCIAL ---
@@ -234,10 +251,16 @@ if (preg_match('/auxilio|funerario|falleci|muerto|muerte|prevision|previsión|se
     if (empty($infoBancos)) {
         $sqlBancos = "SELECT TBLCODARG, TBLDESCRI FROM syst900 WHERE tblcodtab = 39 AND tblcodarg NOT IN (-1, 0) AND tblestado = 1";
         $stidBancos = oci_parse($conn, $sqlBancos);
-        $listaB = []; if (@oci_execute($stidBancos)) { while ($rowB = oci_fetch_array($stidBancos, OCI_ASSOC)) { $listaB[] = "- {$rowB['TBLDESCRI']} (Código: {$rowB['TBLCODARG']})"; } } oci_free_statement($stidBancos);
+        $listaB = [];
+        if (@oci_execute($stidBancos)) {
+            while ($rowB = oci_fetch_array($stidBancos, OCI_ASSOC)) {
+                $listaB[] = "- {$rowB['TBLDESCRI']} (Código: {$rowB['TBLCODARG']})";
+            }
+        }
+        oci_free_statement($stidBancos);
         $infoBancos = "BANCOS DISPONIBLES:\n" . implode("\n", $listaB);
     }
-    
+
     $reglaPrevision = "
     OPCIONES PREVISIÓN SOCIAL: - Beneficio Socio (500-1) - Cónyuge (500-2) - Hijos (500-3) - Padres (500-4)
     $infoBancos
@@ -272,7 +295,13 @@ PASO 3: Cuando envíe Clave_B. Si es igual a Clave_A, tu ÚNICA respuesta debe s
 { \"accion\": \"CAMBIAR_PASSWORD\", \"nueva_clave\": \"Clave_B\" }
 
 MODO 10: RECLAMOS
-Pide detalle del problema. Genera: { \"accion\": \"REGISTRAR_RECLAMO\", \"codigo_solicitud\": 997, \"tipo_prestamo\": 1, \"observacion\": \"...\" }
+
+ si no estan conformes de la rifa derivar a este link https://coopolo.org.pe/rifa/ganadoresrifapolista2025.php
+
+### ¿Qué sucederá al hacer esto?
+Al cerrar ese bloque de código, Gemini volverá a \"leer\" la variable `$reglaRifa` con claridad. Además, gracias al `$contextoConversacion`, si el socio menciona un sorteo, la IA mantendrá el hilo de la conversación y buscará activamente en la base de datos `VHD_RIFA_GANADORES` sin quedarse callada o \"alucinando\".
+
+Aplica estos
 
 $reglaDelegados
 $reglaRifa
@@ -285,13 +314,13 @@ REGLAS ESTRICTAS:
 3. NO DES INFORMACIÓN que el usuario no haya preguntado.
 ";
 
- 
+
 
 
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8';
+$apiKey = 'AIzaSyA3zTlVYT9FbzueiL4dPz-yqAt3RbiAX8k';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------
@@ -313,12 +342,12 @@ $respuestaFinal = trim($respuestaFinal);
 
 
 if (strpos($respuestaRaw, '[ACTIVAR_MODO_SECRETO]') !== false) {
-$uiAction = "ACTIVAR_PASSWORD";
-$respuestaFinal = str_replace('[ACTIVAR_MODO_SECRETO]', '', $respuestaFinal);
+    $uiAction = "ACTIVAR_PASSWORD";
+    $respuestaFinal = str_replace('[ACTIVAR_MODO_SECRETO]', '', $respuestaFinal);
 }
 if (strpos($respuestaRaw, '[DESACTIVAR_MODO_SECRETO]') !== false) {
-$uiAction = "DESACTIVAR_PASSWORD";
-$respuestaFinal = str_replace('[DESACTIVAR_MODO_SECRETO]', '', $respuestaFinal);
+    $uiAction = "DESACTIVAR_PASSWORD";
+    $respuestaFinal = str_replace('[DESACTIVAR_MODO_SECRETO]', '', $respuestaFinal);
 }
 
 // =======================================================
@@ -344,57 +373,57 @@ if (!empty($matches[0])) {
 
 if ($jsonDetectado) {
 
-// --- CASO 1: ACTUALIZAR DATOS ---
-if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'ACTUALIZAR_DATOS') {
-    $nCorreo = $jsonDetectado['nuevo_correo'] ?? $correoDb;
-    $nCelular = $jsonDetectado['nuevo_celular'] ?? $telfDb;
+    // --- CASO 1: ACTUALIZAR DATOS ---
+    if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'ACTUALIZAR_DATOS') {
+        $nCorreo = $jsonDetectado['nuevo_correo'] ?? $correoDb;
+        $nCelular = $jsonDetectado['nuevo_celular'] ?? $telfDb;
 
-    $sqlUpd = "UPDATE WEBLOGIN SET CORREO = :mail, TELEFONO = :telf WHERE C_SOCIO = :id"; 
-    $stmt = oci_parse($conn, $sqlUpd);
-    oci_bind_by_name($stmt, ":mail", $nCorreo);
-    oci_bind_by_name($stmt, ":telf", $nCelular);
-    oci_bind_by_name($stmt, ":id", $id_socio);
+        $sqlUpd = "UPDATE WEBLOGIN SET CORREO = :mail, TELEFONO = :telf WHERE C_SOCIO = :id";
+        $stmt = oci_parse($conn, $sqlUpd);
+        oci_bind_by_name($stmt, ":mail", $nCorreo);
+        oci_bind_by_name($stmt, ":telf", $nCelular);
+        oci_bind_by_name($stmt, ":id", $id_socio);
 
-    if (@oci_execute($stmt)) {
-        $respuestaFinal = "✅ He actualizado tus datos correctamente.\n¿En qué más te ayudo?";
-    } else {
-        $respuestaFinal = "❌ Tuve un problema actualizando tus datos.";
+        if (@oci_execute($stmt)) {
+            $respuestaFinal = "✅ He actualizado tus datos correctamente.\n¿En qué más te ayudo?";
+        } else {
+            $respuestaFinal = "❌ Tuve un problema actualizando tus datos.";
+        }
     }
-}
 
-// --- CASO 2: CAMBIAR CONTRASEÑA ---
-if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'CAMBIAR_PASSWORD') {
-    $nuevaClave = $jsonDetectado['nueva_clave'];
-    $claveHash = md5($nuevaClave); 
+    // --- CASO 2: CAMBIAR CONTRASEÑA ---
+    if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'CAMBIAR_PASSWORD') {
+        $nuevaClave = $jsonDetectado['nueva_clave'];
+        $claveHash = md5($nuevaClave);
 
-    $sqlPass = "UPDATE WEBLOGIN SET CLAVE = :pass WHERE C_SOCIO = :id"; 
-    $stmt = oci_parse($conn, $sqlPass);
-    oci_bind_by_name($stmt, ":pass", $claveHash); 
-    oci_bind_by_name($stmt, ":id", $id_socio);
+        $sqlPass = "UPDATE WEBLOGIN SET CLAVE = :pass WHERE C_SOCIO = :id";
+        $stmt = oci_parse($conn, $sqlPass);
+        oci_bind_by_name($stmt, ":pass", $claveHash);
+        oci_bind_by_name($stmt, ":id", $id_socio);
 
-    if (@oci_execute($stmt)) {
-        $respuestaFinal = "🔒 **¡Contraseña Actualizada!**\nYa puedes usar tu nueva clave.";
-        $uiAction = "DESACTIVAR_PASSWORD"; 
-    } else {
-        $respuestaFinal = "❌ Error al cambiar contraseña.";
-        $uiAction = "DESACTIVAR_PASSWORD";
+        if (@oci_execute($stmt)) {
+            $respuestaFinal = "🔒 **¡Contraseña Actualizada!**\nYa puedes usar tu nueva clave.";
+            $uiAction = "DESACTIVAR_PASSWORD";
+        } else {
+            $respuestaFinal = "❌ Error al cambiar contraseña.";
+            $uiAction = "DESACTIVAR_PASSWORD";
+        }
     }
-}
 
-// --- CASO 3: REGISTRAR SOLICITUD ---
-if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_SOLICITUD') {
-    $tipoSolicitud = $jsonDetectado['codigo_solicitud'];
-    $tipoPrestamo  = $jsonDetectado['tipo_prestamo'];
-    $monto         = $jsonDetectado['monto'];
-    $celular       = substr($jsonDetectado['celular'] ?? $telfDb, 0, 18);
-    $correo        = substr($jsonDetectado['correo'] ?? $correoDb, 0, 100);
-    $tipoBanco     = $jsonDetectado['codigo_banco'];
-    $numCuenta     = substr($jsonDetectado['cuenta_bancaria'], 0, 21);
-    $periodo       = date("Y");
-    $estado        = '1';
-    $usuarioSys    = 'VIRTUAL';
+    // --- CASO 3: REGISTRAR SOLICITUD ---
+    if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_SOLICITUD') {
+        $tipoSolicitud = $jsonDetectado['codigo_solicitud'];
+        $tipoPrestamo  = $jsonDetectado['tipo_prestamo'];
+        $monto         = $jsonDetectado['monto'];
+        $celular       = substr($jsonDetectado['celular'] ?? $telfDb, 0, 18);
+        $correo        = substr($jsonDetectado['correo'] ?? $correoDb, 0, 100);
+        $tipoBanco     = $jsonDetectado['codigo_banco'];
+        $numCuenta     = substr($jsonDetectado['cuenta_bancaria'], 0, 21);
+        $periodo       = date("Y");
+        $estado        = '1';
+        $usuarioSys    = 'VIRTUAL';
 
-    $sqlInsert = "INSERT INTO SOLICITUDVIRTUAL (
+        $sqlInsert = "INSERT INTO SOLICITUDVIRTUAL (
                     ID, CIP, NOMBRECOMPLETO, NUMERODOCUMENTO, 
                     TIPOSOLICITUD, TIPOPRESTAMO, MONTOSOLICITADO, 
                     CORREO, TELEFONO, TIPOBANCO, NUMERODEPOSITO, 
@@ -407,44 +436,44 @@ if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_S
                     :estado, SYSDATE, :periodo, SYSDATE, :usersys
                   )";
 
-    $stmt = oci_parse($conn, $sqlInsert);
-    oci_bind_by_name($stmt, ":cip", $id_socio);
-    oci_bind_by_name($stmt, ":nombre", $nombreSocio);
-    oci_bind_by_name($stmt, ":dni", $dniDb); 
-    oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
-    oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
-    oci_bind_by_name($stmt, ":monto", $monto);
-    oci_bind_by_name($stmt, ":correo", $correo);
-    oci_bind_by_name($stmt, ":telf", $celular);
-    oci_bind_by_name($stmt, ":tipobanco", $tipoBanco);
-    oci_bind_by_name($stmt, ":numcuenta", $numCuenta);
-    oci_bind_by_name($stmt, ":estado", $estado);
-    oci_bind_by_name($stmt, ":periodo", $periodo);
-    oci_bind_by_name($stmt, ":usersys", $usuarioSys);
+        $stmt = oci_parse($conn, $sqlInsert);
+        oci_bind_by_name($stmt, ":cip", $id_socio);
+        oci_bind_by_name($stmt, ":nombre", $nombreSocio);
+        oci_bind_by_name($stmt, ":dni", $dniDb);
+        oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
+        oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
+        oci_bind_by_name($stmt, ":monto", $monto);
+        oci_bind_by_name($stmt, ":correo", $correo);
+        oci_bind_by_name($stmt, ":telf", $celular);
+        oci_bind_by_name($stmt, ":tipobanco", $tipoBanco);
+        oci_bind_by_name($stmt, ":numcuenta", $numCuenta);
+        oci_bind_by_name($stmt, ":estado", $estado);
+        oci_bind_by_name($stmt, ":periodo", $periodo);
+        oci_bind_by_name($stmt, ":usersys", $usuarioSys);
 
-    if (@oci_execute($stmt)) {
-        $respuestaFinal = "✅ **¡Solicitud Registrada con Éxito!**\nTu sectorista te contactará para confirmar.";
-    } else {
-        $e = oci_error($stmt);
-        $respuestaFinal = "❌ Error al guardar en Oracle: " . $e['message'];
+        if (@oci_execute($stmt)) {
+            $respuestaFinal = "✅ **¡Solicitud Registrada con Éxito!**\nTu sectorista te contactará para confirmar.";
+        } else {
+            $e = oci_error($stmt);
+            $respuestaFinal = "❌ Error al guardar en Oracle: " . $e['message'];
+        }
+        oci_free_statement($stmt);
     }
-    oci_free_statement($stmt);
-}
 
-//---CASO 4 REGISTRAR PREVISIÓN SOCIAL
+    //---CASO 4 REGISTRAR PREVISIÓN SOCIAL
 
-if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_PREVISION') {
+    if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_PREVISION') {
         $tipoSolicitud = $jsonDetectado['codigo_solicitud']; // Siempre será 500
         $tipoPrestamo  = $jsonDetectado['tipo_prestamo'];    // Será 1, 2, 3 o 4
         $nomFallecido  = strtoupper($jsonDetectado['nombre_fallecido']);
         $dniFallecido  = $jsonDetectado['dni_fallecido'];
         $fechaFal      = $jsonDetectado['fecha_fallecido'];  // Formato DD/MM/YYYY
-        
+
         $celular       = substr($jsonDetectado['celular'] ?? $telfDb, 0, 18);
         $correo        = substr($jsonDetectado['correo'] ?? $correoDb, 0, 100);
         $tipoBanco     = $jsonDetectado['codigo_banco'];
         $numCuenta     = substr($jsonDetectado['cuenta_bancaria'], 0, 21);
-        
+
         $periodo       = date("Y");
         $estado        = '1';
         $usuarioSys    = 'VIRTUAL';
@@ -469,7 +498,7 @@ if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_P
         $stmt = oci_parse($conn, $sqlInsert);
         oci_bind_by_name($stmt, ":cip", $id_socio);
         oci_bind_by_name($stmt, ":nombre", $nombreSocio);
-        oci_bind_by_name($stmt, ":dni", $dniDb); 
+        oci_bind_by_name($stmt, ":dni", $dniDb);
         oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
         oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
         oci_bind_by_name($stmt, ":monto", $monto);
@@ -480,7 +509,7 @@ if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_P
         oci_bind_by_name($stmt, ":estado", $estado);
         oci_bind_by_name($stmt, ":periodo", $periodo);
         oci_bind_by_name($stmt, ":usersys", $usuarioSys);
-        
+
         // Las nuevas variables
         oci_bind_by_name($stmt, ":nomfal", $nomFallecido);
         oci_bind_by_name($stmt, ":dnifal", $dniFallecido);
@@ -494,31 +523,29 @@ if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_P
         }
         oci_free_statement($stmt);
     }
-
-
 }
 
 
-            //CASO 5
-    if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_RECLAMO') {
-        
-        $tipoSolicitud = $jsonDetectado['codigo_solicitud']; // 997
-        $tipoPrestamo  = $jsonDetectado['tipo_prestamo'];    // 1
-        $observacion   = $jsonDetectado['observacion'];      // El texto del reclamo
-        
-        $celular       = substr($jsonDetectado['celular'] ?? $telfDb, 0, 18);
-        $correo        = substr($jsonDetectado['correo'] ?? $correoDb, 0, 100);
-        
-        // Datos nulos/por defecto para reclamos según tu base de datos
-        $monto         = 0; 
-        $tipoBanco     = null; 
-        $numCuenta     = '0'; 
-        $periodo       = date("Y");
-        $estado        = '1';
-        $usuarioSys    = 'SOLWEB'; // Tal como se ve en tu imagen para los reclamos
+//CASO 5
+if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_RECLAMO') {
 
-        // Insert incluyendo la columna OBSERVACION
-        $sqlInsert = "INSERT INTO SOLICITUDVIRTUAL (
+    $tipoSolicitud = $jsonDetectado['codigo_solicitud']; // 997
+    $tipoPrestamo  = $jsonDetectado['tipo_prestamo'];    // 1
+    $observacion   = $jsonDetectado['observacion'];      // El texto del reclamo
+
+    $celular       = substr($jsonDetectado['celular'] ?? $telfDb, 0, 18);
+    $correo        = substr($jsonDetectado['correo'] ?? $correoDb, 0, 100);
+
+    // Datos nulos/por defecto para reclamos según tu base de datos
+    $monto         = 0;
+    $tipoBanco     = null;
+    $numCuenta     = '0';
+    $periodo       = date("Y");
+    $estado        = '1';
+    $usuarioSys    = 'SOLWEB'; // Tal como se ve en tu imagen para los reclamos
+
+    // Insert incluyendo la columna OBSERVACION
+    $sqlInsert = "INSERT INTO SOLICITUDVIRTUAL (
                         ID, CIP, NOMBRECOMPLETO, NUMERODOCUMENTO, 
                         TIPOSOLICITUD, TIPOPRESTAMO, MONTOSOLICITADO, 
                         CORREO, TELEFONO, TIPOBANCO, NUMERODEPOSITO, 
@@ -533,34 +560,34 @@ if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_P
                         :obs
                       )";
 
-        $stmt = oci_parse($conn, $sqlInsert);
-        
-        // Bind de variables regulares
-        oci_bind_by_name($stmt, ":cip", $id_socio);
-        oci_bind_by_name($stmt, ":nombre", $nombreSocio);
-        oci_bind_by_name($stmt, ":dni", $dniDb); 
-        oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
-        oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
-        oci_bind_by_name($stmt, ":monto", $monto);
-        oci_bind_by_name($stmt, ":correo", $correo);
-        oci_bind_by_name($stmt, ":telf", $celular);
-        oci_bind_by_name($stmt, ":tipobanco", $tipoBanco);
-        oci_bind_by_name($stmt, ":numcuenta", $numCuenta);
-        oci_bind_by_name($stmt, ":estado", $estado);
-        oci_bind_by_name($stmt, ":periodo", $periodo);
-        oci_bind_by_name($stmt, ":usersys", $usuarioSys);
-        
-        // Bind de la observación
-        oci_bind_by_name($stmt, ":obs", $observacion);
+    $stmt = oci_parse($conn, $sqlInsert);
 
-        if (@oci_execute($stmt)) {
-            $respuestaFinal = "✅ **¡Tu reclamo ha sido registrado correctamente!**\nLamentamos los inconvenientes. Un representante revisará tu caso y se comunicará contigo al $celular.";
-        } else {
-            $e = oci_error($stmt);
-            $respuestaFinal = "❌ Error al registrar el reclamo: " . $e['message'];
-        }
-        oci_free_statement($stmt);
+    // Bind de variables regulares
+    oci_bind_by_name($stmt, ":cip", $id_socio);
+    oci_bind_by_name($stmt, ":nombre", $nombreSocio);
+    oci_bind_by_name($stmt, ":dni", $dniDb);
+    oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
+    oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
+    oci_bind_by_name($stmt, ":monto", $monto);
+    oci_bind_by_name($stmt, ":correo", $correo);
+    oci_bind_by_name($stmt, ":telf", $celular);
+    oci_bind_by_name($stmt, ":tipobanco", $tipoBanco);
+    oci_bind_by_name($stmt, ":numcuenta", $numCuenta);
+    oci_bind_by_name($stmt, ":estado", $estado);
+    oci_bind_by_name($stmt, ":periodo", $periodo);
+    oci_bind_by_name($stmt, ":usersys", $usuarioSys);
+
+    // Bind de la observación
+    oci_bind_by_name($stmt, ":obs", $observacion);
+
+    if (@oci_execute($stmt)) {
+        $respuestaFinal = "✅ **¡Tu reclamo ha sido registrado correctamente!**\nLamentamos los inconvenientes. Un representante revisará tu caso y se comunicará contigo al $celular.";
+    } else {
+        $e = oci_error($stmt);
+        $respuestaFinal = "❌ Error al registrar el reclamo: " . $e['message'];
     }
+    oci_free_statement($stmt);
+}
 
 oci_close($conn);
 
@@ -571,7 +598,7 @@ oci_close($conn);
 // IMPORTANTE: Aquí usamos $respuestaFinal que es tu variable real
 
 if (preg_match('/\[ACCION:CRONOGRAMA\|TIPO:(.*?)\|MONTO:(.*?)\|CUOTAS:(.*?)\]/', $respuestaFinal, $matches)) {
-    
+
     // Extraemos los 3 datos que recolectó Gemini
     $tipoPrestamo = trim($matches[1]);
     $monto = trim($matches[2]);
@@ -582,7 +609,7 @@ if (preg_match('/\[ACCION:CRONOGRAMA\|TIPO:(.*?)\|MONTO:(.*?)\|CUOTAS:(.*?)\]/',
 
     // Diseñamos un mensaje bonito con el botón HTML
     $mensajeAmigable = "¡Listo! He procesado tu solicitud. Aquí tienes la simulación para el préstamo **" . $tipoPrestamo . "** por **S/ " . number_format((float)$monto, 2) . "** a **" . $cuotas . " meses**.\n\n";
-    
+
     $mensajeAmigable .= "<a href='" . $urlPdf . "' target='_blank' style='display: inline-block; background-color: #21409A; color: white; padding: 10px 15px; text-decoration: none; border-radius: 5px; font-weight: bold; font-family: Arial, sans-serif; margin-top: 10px;'>📄 Descargar / Ver Cronograma PDF</a>";
 
     // Reemplazamos la etiqueta por nuestro botón amigable en la variable real
@@ -594,9 +621,9 @@ if (preg_match('/\[ACCION:CRONOGRAMA\|TIPO:(.*?)\|MONTO:(.*?)\|CUOTAS:(.*?)\]/',
 // INTERCEPTOR: CRONOGRAMA REAL MES A MES
 // =======================================================
 if (preg_match('/\[ACCION:VER_CRONOGRAMA_REAL\|PRESTAMO:(.*?)\]/', $respuestaFinal, $matches)) {
-    
+
     $nombrePrestamo = trim($matches[1]);
-    
+
     // Aquí es donde llamamos al PDF correcto que acabas de guardar
     $urlCronogramaReal = "cronograma_real_pdf.php?nsa=" . urlencode($id_socio) . "&prestamo=" . urlencode($nombrePrestamo);
 
@@ -617,45 +644,50 @@ echo json_encode(["respuesta" => $respuestaFinal, "ui_action" => $uiAction]);
 // ---------------------------------------------------------
 // FUNCIÓN CURL
 // ---------------------------------------------------------
-function consultarGemini($apiKey, $sistema, $usuario, $historialPrevio) {
-$url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" . $apiKey;
-$contents = [];
-$contents[] = ["role" => "user", "parts" => [["text" => $sistema]]];
-$contents[] = ["role" => "model", "parts" => [["text" => "Entendido."]]];
+function consultarGemini($apiKey, $sistema, $usuario, $historialPrevio)
+{
+    $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" . $apiKey;
+    $contents = [];
+    $contents[] = ["role" => "user", "parts" => [["text" => $sistema]]];
+    $contents[] = ["role" => "model", "parts" => [["text" => "Entendido."]]];
 
 
-if (!empty($historialPrevio)) {
-    foreach ($historialPrevio as $msg) {
-        if (isset($msg['role']) && isset($msg['parts'][0]['text'])) {
-            $contents[] = ["role" => $msg['role'], "parts" => [["text" => $msg['parts'][0]['text']]]];
+    if (!empty($historialPrevio)) {
+        foreach ($historialPrevio as $msg) {
+            if (isset($msg['role']) && isset($msg['parts'][0]['text'])) {
+                $contents[] = ["role" => $msg['role'], "parts" => [["text" => $msg['parts'][0]['text']]]];
+            }
         }
     }
-}
-$contents[] = ["role" => "user", "parts" => [["text" => $usuario]]];
-$data = [ "contents" => $contents ];
+    $contents[] = ["role" => "user", "parts" => [["text" => $usuario]]];
+    $data = ["contents" => $contents];
 
-$ch = curl_init($url);
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_POST, true);
-curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
-curl_setopt($ch, CURLOPT_PROXY, '192.168.10.250:8080');
-curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-$response = curl_exec($ch);
-$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
+    curl_setopt($ch, CURLOPT_PROXY, '192.168.10.250:8080');
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
-if(curl_errno($ch)){ return "Error CURL: " . curl_error($ch); }
-curl_close($ch);
+    if (curl_errno($ch)) {
+        return "Error CURL: " . curl_error($ch);
+    }
+    curl_close($ch);
 
-$json = json_decode($response, true);
-if (isset($json['candidates'][0]['content']['parts'][0]['text'])) {
-    return $json['candidates'][0]['content']['parts'][0]['text'];
-} else {
-    // NUEVO: Imprimimos el código HTTP para saber qué falló
-    return "❌ Error API (Código HTTP: $httpCode). Respuesta de Google: " . $response;
-}
+    $json = json_decode($response, true);
+    // NUEVO: 1. Interceptar el límite de cuota (Error 429)
+    if ($httpCode == 429) {
+        return "Haz llegado al limite del plan gratuito de estudiantes, te recomiendo mejorar el plan de Gemini.";
+    }
 
-
-
+    if (isset($json['candidates'][0]['content']['parts'][0]['text'])) {
+        return $json['candidates'][0]['content']['parts'][0]['text'];
+    } else {
+        // NUEVO: Imprimimos el código HTTP para saber qué falló
+        return "❌ Error API (Código HTTP: $httpCode). Respuesta de Google: " . $response;
+    }
 }
 ?>
