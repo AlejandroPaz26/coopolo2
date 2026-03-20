@@ -8,6 +8,8 @@ require('db.php');
 $nsa = $_GET['nsa'] ?? '';
 if(empty($nsa)) die("Error: Falta NSA");
 
+$rutaArchivoPdf = __DIR__ . '/pdfs_generados/estadocuenta_' . $nsa . '.pdf';
+
 // ==========================================
 // CONSULTA 1: DATOS BASE + GASTOS + MENSAJES
 // ==========================================
@@ -357,5 +359,7 @@ $pdf->Cell(0, 5, utf8_decode('Cel. Previsión Social: 966543747'), 0, 1);
 
 // Final
 oci_close($conn);
-$pdf->Output('I', 'EstadoCuenta_'.$nsa.'.pdf');
+// Guardamos la copia física y mostramos en pantalla
+$pdf->Output('F', $rutaArchivoPdf);
+$pdf->Output('I', 'EstadoCuenta_' . $nsa . '.pdf');
 ?>

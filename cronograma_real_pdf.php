@@ -9,6 +9,19 @@ $nombrePrestamo = $_GET['prestamo'] ?? '';
 
 if (empty($nsa) || empty($nombrePrestamo)) die("Error: Faltan datos.");
 
+
+// --- INICIO MAGIA DE CACHÉ (24 HORAS) ---
+// Limpiamos el nombre del préstamo de espacios o caracteres raros para usarlo como nombre de archivo
+$prestamoLimpio = preg_replace('/[^a-zA-Z0-9]/', '', $nombrePrestamo);
+$rutaArchivoPdf = __DIR__ . '/pdfs_generados/crono_real_' . $nsa . '_' . $prestamoLimpio . '.pdf';
+
+if (file_exists($rutaArchivoPdf) && (time() - filemtime($rutaArchivoPdf)) < 86400) {
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="Cronograma_' . $prestamoLimpio . '.pdf"');
+        readfile($rutaArchivoPdf);
+        exit; // ¡Este exit es el que hace que cargue a la velocidad de la luz!
+    }
+
 // =======================================================================
 // 1. OBTENER LOS DATOS ORIGINALES DEL DESEMBOLSO (VERSIÓN DEFINITIVA)
 // =======================================================================
@@ -362,5 +375,7 @@ $pdf->Cell(100, 6, 'TOTALES ESTIMADOS:', 0, 0, 'R');
 $pdf->Cell(30, 6, 'S/ ' . number_format($totalMonto, 2), 0, 1, 'R');
 
 oci_close($conn);
-$pdf->Output('I', 'Cronograma_Real_'.$nsa.'.pdf');
+// Guardamos la copia física y mostramos en pantalla
+$pdf->Output('F', $rutaArchivoPdf);
+$pdf->Output('I', 'Cronograma_' . $prestamoLimpio . '.pdf');
 ?>

@@ -301,181 +301,297 @@
 
     <script>
     // Variables Globales
-    let socioIdActual = null;
-    let socioNombreActual = null;
-    let historialConversacion = []; 
-    let modoPassword = false; // Variable de control para saber si estamos en modo secreto
 
-    // --- 1. LOGIN ---
-    async function iniciarSesion() {
-        const usuario = document.getElementById('userLogin').value;
-        const pass = document.getElementById('passLogin').value;
-        const errorDiv = document.getElementById('loginError');
+// Variable para controlar si hablamos con la IA o con un humano
+let modoChat = 'BOT'; 
 
-        errorDiv.textContent = "Verificando...";
+let ultimoMensajeAsesorId = 0; 
+let radarAsesor = null;
 
-        try {
-            const resp = await fetch('login.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ usuario: usuario, password: pass })
-            });
-            const data = await resp.json();
+let socioIdActual = null;
+let socioNombreActual = null;
+let historialConversacion = []; 
+let modoPassword = false; // Variable de control para saber si estamos en modo secreto
 
-            if (data.success) {
-                socioIdActual = data.data.nsa;
-                socioNombreActual = data.data.nombre;
-                
-                // Limpiamos historial e iniciamos variables
-                historialConversacion = []; 
-                modoPassword = false;
+// --- 1. LOGIN ---
+async function iniciarSesion() {
+    const usuario = document.getElementById('userLogin').value;
+    const pass = document.getElementById('passLogin').value;
+    const errorDiv = document.getElementById('loginError');
 
-                document.getElementById('login-screen').classList.add('hidden');
-                document.getElementById('chat-screen').classList.remove('hidden');
+    errorDiv.textContent = "Verificando...";
 
-                agregarMensaje(`¡Hola ${socioNombreActual}! Bienvenido. ¿En qué puedo ayudarte hoy?`, 'bot', false);
+    try {
+        const resp = await fetch('login.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ usuario: usuario, password: pass })
+        });
+        const data = await resp.json();
+
+        if (data.success) {
+            socioIdActual = data.data.nsa;
+            socioNombreActual = data.data.nombre;
             
-            } else {
-                errorDiv.textContent = data.message || "Credenciales incorrectas.";
-            }
-        } catch (e) {
-            console.error(e);
-            errorDiv.textContent = "Error de conexión con el servidor.";
-        }
-    }
+            // Limpiamos historial e iniciamos variables
+            historialConversacion = []; 
+            modoPassword = false;
+            modoChat = 'BOT'; // --- NUEVO: Nos aseguramos de empezar siempre con el bot al loguear
 
-    function cerrarSesion() {
-        socioIdActual = null;
-        socioNombreActual = null;
-        historialConversacion = [];
-        modoPassword = false;
-        
-        document.getElementById('cajaChat').innerHTML = ''; 
-        document.getElementById('userLogin').value = ''; 
-        document.getElementById('passLogin').value = ''; 
-        document.getElementById('loginError').textContent = '';
-        document.getElementById('chat-screen').classList.add('hidden');
-        document.getElementById('login-screen').classList.remove('hidden');
-    }
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('chat-screen').classList.remove('hidden');
 
-    // --- 2. LÓGICA DEL CHAT ---
+            // --- NUEVO SALUDO CON MENÚ COMPLETO ---
+            const saludoMenu = `¡Hola <b>${socioNombreActual}</b>!<br>
+            Soy tu Asistente Virtual de la Cooperativa Polo Jimenez.<br><br>
+            ¿En qué puedo ayudarte hoy? Escribe el <b>número</b> de la opción:<br><br>
+            <b>1.</b> 💰 Solicitar Préstamo o Simular<br>
+            <b>2.</b> 🕊️ Previsión Social (Fallecimiento)<br>
+            <b>3.</b> ✏️ Actualizar mis datos<br>
+            <b>4.</b> 🎫 Consultar Sorteos y Rifas<br>
+            <b>5.</b> 👨‍💼 Contactar a mi Delegado<br>
+            <b>6.</b> 🎧 Hablar con un Asesor<br>
+            <b>7.</b> 📄 Descargar Estado de Cuenta<br>
+            <b>8.</b> 📅 Ver mi Cronograma de Pagos`;
 
-    async function enviar() {
-        const input = document.getElementById('mensajeUsuario');
-        const texto = input.value.trim();
-        if (!texto) return;
+            // Mostramos el menú estructurado
+            agregarMensaje(saludoMenu, 'bot', true);
 
-        // A. MOSTRAR MENSAJE DEL USUARIO (CORREGIDO: Solo una vez)
-        if (modoPassword || input.type === "password") {
-            agregarMensaje("••••••", 'user'); // Mostramos asteriscos visualmente
-        } else {
-            agregarMensaje(texto, 'user');    // Mostramos texto normal
-        }
-        
-        input.value = ''; // Limpiamos input inmediatamente
-
-        // B. Mostrar "Procesando..."
-        const idCarga = agregarMensaje('Procesando...', 'bot');
-
-        try {
-            // C. Enviar al Backend
-            const resp = await fetch('chat.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ 
-                    id_socio: socioIdActual, 
-                    pregunta: texto,
-                    historial: historialConversacion 
-                })
-            });
-            const data = await resp.json();
-
-            // D. Borrar mensaje de carga
-            const mensajeCarga = document.getElementById(idCarga);
-            if (mensajeCarga) mensajeCarga.remove();
-
-            // E. LÓGICA DE UI (CAMBIO DE MODO PASSWORD)
-            // Ojo: Debe coincidir exactamente con lo que envía el PHP (con guion bajo)
-            if (data.ui_action === "ACTIVAR_PASSWORD") {
-                input.type = "password";
-                input.placeholder = "Ingresa tu nueva contraseña aquí...";
-                modoPassword = true;
-            } 
-            else if (data.ui_action === "DESACTIVAR_PASSWORD") {
-                input.type = "text";
-                input.placeholder = "Escribe aquí...";
-                modoPassword = false;
-            }
-            
-            // F. MOSTRAR RESPUESTA DEL BOT
-            const respuestaLimpia = data.respuesta;
-            const respuestaHTML = formatearRespuesta(respuestaLimpia);
-            agregarMensaje(respuestaHTML, 'bot', true);
-
-            // G. ACTUALIZAR MEMORIA (CORREGIDO: Solo una vez)
-            // Si estábamos en modo password, guardamos "[CONTRASEÑA_OCULTA]" en el historial
-            // para que Gemini no vea la clave real en el futuro, pero sí sepa que respondiste.
-            let textoParaHistorial = (modoPassword) ? "[CONTRASEÑA_OCULTA]" : texto;
-
-            historialConversacion.push({ 
-                role: "user", 
-                parts: [{ text: textoParaHistorial }] 
-            });
-            
+            // Le inyectamos el contexto actualizado a la memoria de la IA
             historialConversacion.push({ 
                 role: "model", 
-                parts: [{ text: respuestaLimpia }] 
+                parts: [{ text: "¡Hola! Bienvenido. Soy tu Asistente Virtual. Escribe el número de la opción que necesitas: 1. Solicitar/Simular Préstamo, 2. Previsión Social, 3. Actualizar datos, 4. Rifas, 5. Delegado, 6. Asesor humano, 7. Estado de Cuenta, 8. Cronograma de Pagos." }] 
             });
-
-        } catch (e) {
-            console.error(e);
-            const mensajeCarga = document.getElementById(idCarga);
-            if (mensajeCarga) mensajeCarga.textContent = "Error de conexión ❌";
-        }
-    }
-
-    // --- FUNCIONES AUXILIARES ---
-
-    function agregarMensaje(texto, tipo, esHTML = false) {
-        const div = document.createElement('div');
-        div.className = `msg ${tipo}`;
-        div.id = 'msg-' + Date.now() + Math.random(); 
+            // -----------------------------------------------------------------
         
-        if(esHTML) div.innerHTML = texto; else div.textContent = texto;
-        
-        const caja = document.getElementById('cajaChat');
-        caja.appendChild(div);
-        caja.scrollTop = caja.scrollHeight; 
-        return div.id;
-    }
-
-    function formatearRespuesta(texto) {
-        let html = texto.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
-        html = html.replace(/(?<!href=")(https?:\/\/[^\s\)]+)/g, '<a href="$1" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
-        html = html.replace(/\*\*([^\*]+)\*\*/g, '<b>$1</b>');
-        html = html.replace(/\n/g, '<br>');
-        return html;
-    }
-
-    function togglePass() {
-        const input = document.getElementById('passLogin');
-        const icon = document.getElementById('eye-icon');
-        if (input.type === "password") {
-            input.type = "text";
-            icon.style.stroke = "#0056b3"; 
         } else {
-            input.type = "password";
-            icon.style.stroke = "currentColor"; 
+            errorDiv.textContent = data.message || "Credenciales incorrectas.";
         }
+    } catch (e) {
+        console.error(e);
+        errorDiv.textContent = "Error de conexión con el servidor.";
     }
+}
 
-    function verificarEnter(event) {
-        if (event.key === "Enter") iniciarSesion();
+function cerrarSesion() {
+    socioIdActual = null;
+    socioNombreActual = null;
+    historialConversacion = [];
+    modoPassword = false;
+    modoChat = 'BOT'; // --- NUEVO: Resetear al cerrar sesión
+    clearInterval(radarAsesor);
+    ultimoMensajeAsesorId = 0;
+    
+    document.getElementById('cajaChat').innerHTML = ''; 
+    document.getElementById('userLogin').value = ''; 
+    document.getElementById('passLogin').value = ''; 
+    document.getElementById('loginError').textContent = '';
+    document.getElementById('chat-screen').classList.add('hidden');
+    document.getElementById('login-screen').classList.remove('hidden');
+}
+
+// --- 2. LÓGICA DEL CHAT ---
+
+async function enviar() {
+    const input = document.getElementById('mensajeUsuario');
+    const texto = input.value.trim();
+    if (!texto) return;
+
+    // A. MOSTRAR MENSAJE DEL USUARIO
+    if (modoPassword || input.type === "password") {
+        agregarMensaje("••••••", 'user'); 
+    } else {
+        agregarMensaje(texto, 'user');    
     }
     
-    document.getElementById('mensajeUsuario').addEventListener('keypress', function (e) {
-        if (e.key === 'Enter') enviar();
-    });
+    input.value = ''; 
+
+    // --- NUEVO: EL "PEAJE" PARA CHAT HUMANO ---
+    // Si ya fuimos derivados, desviamos el mensaje hacia la Base de Datos directamente
+    if (modoChat === 'HUMANO') {
+        enviarMensajeAsesorHumano(texto);
+        return; // ¡Importante! Esto corta la ejecución para que no llegue a Gemini
+    }
+    // ------------------------------------------
+
+    // B. Mostrar "Procesando..."
+    const idCarga = agregarMensaje('Procesando...', 'bot');
+
+    try {
+        // C. Enviar al Backend (Gemini)
+        const resp = await fetch('chat.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ 
+                id_socio: socioIdActual, 
+                pregunta: texto,
+                historial: historialConversacion 
+            })
+        });
+        const data = await resp.json();
+
+        // D. Borrar mensaje de carga
+        const mensajeCarga = document.getElementById(idCarga);
+        if (mensajeCarga) mensajeCarga.remove();
+
+        // E. LÓGICA DE UI (CAMBIO DE MODOS)
+        if (data.ui_action === "ACTIVAR_PASSWORD") {
+            input.type = "password";
+            input.placeholder = "Ingresa tu nueva contraseña aquí...";
+            modoPassword = true;
+        } 
+        else if (data.ui_action === "DESACTIVAR_PASSWORD") {
+            input.type = "text";
+            input.placeholder = "Escribe aquí...";
+            modoPassword = false;
+        }
+        // --- NUEVO: INTERCEPTOR DE CHAT HUMANO ---
+        else if (data.ui_action === "ACTIVAR_CHAT_HUMANO") {
+            modoChat = 'HUMANO';
+            input.placeholder = "Escribe tu mensaje para el asesor...";
+            
+            // Encendemos el Radar para que pregunte cada 3 segundos
+            if (radarAsesor) clearInterval(radarAsesor);
+            radarAsesor = setInterval(escucharAlAsesor, 3000); 
+        }
+        // -----------------------------------------
+        
+        // F. MOSTRAR RESPUESTA DEL BOT
+        const respuestaLimpia = data.respuesta;
+        const respuestaHTML = formatearRespuesta(respuestaLimpia);
+        agregarMensaje(respuestaHTML, 'bot', true);
+
+        // G. ACTUALIZAR MEMORIA
+        let textoParaHistorial = (modoPassword) ? "[CONTRASEÑA_OCULTA]" : texto;
+
+        historialConversacion.push({ 
+            role: "user", 
+            parts: [{ text: textoParaHistorial }] 
+        });
+        
+        historialConversacion.push({ 
+            role: "model", 
+            parts: [{ text: respuestaLimpia }] 
+        });
+
+    } catch (e) {
+        console.error(e);
+        const mensajeCarga = document.getElementById(idCarga);
+        if (mensajeCarga) mensajeCarga.textContent = "Error de conexión ❌";
+    }
+}
+
+// --- NUEVO: FUNCIÓN EXCLUSIVA PARA EL HUMANO ---
+async function enviarMensajeAsesorHumano(texto) {
+    try {
+        // En lugar de chat.php, llamamos a un script ligero que solo hace INSERT a Oracle
+        await fetch('chat_humano.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ 
+                id_socio: socioIdActual, 
+                mensaje: texto,
+                accion: "ENVIAR_MENSAJE"
+            })
+        });
+        
+        // Aquí no necesitamos mostrar respuesta inmediata porque el asesor 
+        // humano tardará unos minutos en responder.
+        
+    } catch (e) {
+        console.error("Error enviando mensaje al humano:", e);
+        agregarMensaje("Error al enviar mensaje al asesor.", 'bot');
+    }
+}
+
+// --- EL RADAR: ESCUCHA LAS RESPUESTAS DEL ASESOR ---
+async function escucharAlAsesor() {
+    // Si no estamos en modo humano, no hacemos nada
+    if (modoChat !== 'HUMANO' || !socioIdActual) return;
+
+    try {
+        const resp = await fetch(`chat_humano_leer.php?nsa=${socioIdActual}&ultimo_id=${ultimoMensajeAsesorId}`);
+        const data = await resp.json();
+
+        if (data.success && data.data.length > 0) {
+            data.data.forEach(msg => {
+                
+                // VERIFICAMOS SI EL MENSAJE TIENE LA ETIQUETA DE CIERRE
+                if (msg.texto.includes('[FIN_CHAT_HUMANO]')) {
+                    // Limpiamos la etiqueta para que no se vea fea
+                    let textoLimpio = msg.texto.replace('[FIN_CHAT_HUMANO]', '').trim();
+                    agregarMensaje("🤖 <b>Sistema:</b><br>" + textoLimpio, 'bot', true);
+
+                    // ¡MAGIA! VOLVEMOS AL MODO BOT
+                    modoChat = 'BOT';
+                    clearInterval(radarAsesor); // Apagamos el radar
+                    radarAsesor = null;
+                    document.getElementById('mensajeUsuario').placeholder = "Escribe aquí...";
+                    
+                } else {
+                    // Si es un mensaje normal del asesor
+                    agregarMensaje("👨‍💼 <b>Asesor:</b><br>" + msg.texto, 'bot', true);
+                }
+                
+                ultimoMensajeAsesorId = msg.id; 
+            });
+        }
+    } catch (e) {
+        console.error("Error en el radar del asesor:", e);
+    }
+}
+// -----------------------------------------------
+
+// --- FUNCIONES AUXILIARES ---
+
+function agregarMensaje(texto, tipo, esHTML = false) {
+    const div = document.createElement('div');
+    div.className = `msg ${tipo}`;
+    div.id = 'msg-' + Date.now() + Math.random(); 
+    
+    if(esHTML) div.innerHTML = texto; else div.textContent = texto;
+    
+    const caja = document.getElementById('cajaChat');
+    caja.appendChild(div);
+    caja.scrollTop = caja.scrollHeight; 
+    return div.id;
+}
+
+function formatearRespuesta(texto) {
+    let html = texto.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
+    html = html.replace(/(?<!href=")(https?:\/\/[^\s\)]+)/g, '<a href="$1" target="_blank" style="color: #0056b3; font-weight: bold; text-decoration: underline;">$1</a>');
+    html = html.replace(/\*\*([^\*]+)\*\*/g, '<b>$1</b>');
+    
+    // Cambiamos saltos de línea por <br>
+    html = html.replace(/\n/g, '<br>');
+    
+    // --- NUEVO: Limpiamos los <br> que se meten en el código HTML de las tablas ---
+    html = html.replace(/(<\/?(?:table|tbody|thead|tr|th|td)[^>]*>)<br>/g, '$1');
+    html = html.replace(/<br>(<\/?(?:table|tbody|thead|tr|th|td)[^>]*>)/g, '$1');
+    // -----------------------------------------------------------------------------
+    
+    return html;
+}
+
+function togglePass() {
+    const input = document.getElementById('passLogin');
+    const icon = document.getElementById('eye-icon');
+    if (input.type === "password") {
+        input.type = "text";
+        icon.style.stroke = "#0056b3"; 
+    } else {
+        input.type = "password";
+        icon.style.stroke = "currentColor"; 
+    }
+}
+
+function verificarEnter(event) {
+    if (event.key === "Enter") iniciarSesion();
+}
+
+document.getElementById('mensajeUsuario').addEventListener('keypress', function (e) {
+    if (e.key === 'Enter') enviar();
+});
 
     </script>
 </body>

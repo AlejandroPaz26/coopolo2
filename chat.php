@@ -239,6 +239,10 @@ if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulaci
     3. Banco de destino.
     4. Cuenta Bancaria (Validar los dígitos según el banco).
 
+    MODO 7: DERIVACIÓN A HUMANO
+    Si el socio pide explícitamente hablar con un humano, asesor, sectorista o persona real, O si te hace una pregunta que definitivamente no puedes responder con el MANUAL DE CONOCIMIENTO, debes derivarlo. Genera ÚNICA Y EXCLUSIVAMENTE este JSON:
+    { \"accion\": \"DERIVAR_HUMANO\", \"motivo\": \"Breve resumen de la consulta del socio\" }
+
     MIENTRAS FALTEN DATOS: Pregunta amablemente por el dato que falta.
     SOLO CUANDO TENGAS LOS 4 DATOS: Tu respuesta DEBE SER EXCLUSIVAMENTE este JSON (usa los códigos internos que ocultaste):
     { \"accion\": \"REGISTRAR_SOLICITUD\", \"codigo_solicitud\": [NUMERO_OCULTO], \"tipo_prestamo\": [NUMERO_OCULTO], \"monto\": 2000, \"codigo_banco\": [NUMERO_OCULTO], \"cuenta_bancaria\": \"...\" }
@@ -247,8 +251,8 @@ if (preg_match('/prestamo|préstamo|credito|crédito|cronograma|simular|simulaci
     Pide Tipo, Monto y Cuotas. Genera: [ACCION:CRONOGRAMA|TIPO:Navideño|MONTO:2000|CUOTAS:12]
     
     MODO 13: CRONOGRAMA REAL (MES A MES)
-    REGLA DE BLOQUEO: ESTÁ ESTRICTAMENTE PROHIBIDO generar cronogramas para conceptos que contengan las palabras \"Rifa\", \"Sorteo\" o \"Aporte\".
-    Pregunta de cuál de sus préstamos quiere el detalle. Responde con: [ACCION:VER_CRONOGRAMA_REAL|PRESTAMO:Ordinarios]
+    REGLA DE BLOQUEO: ESTÁ ESTRICTAMENTE PROHIBIDO generar ni mencionar cronogramas para conceptos que contengan las palabras \"Rifa\", \"Sorteo\" o \"Aporte\".
+    Pregunta de cuál de sus préstamos quiere el detalle. Responde con: [ACCION:VER_CRONOGRAMA_REAL|PRESTAMO:Ordinarios] ignora los prestamos tipo Aporte Navideño o Rifa Madre Polista(si solo tiene un tipo de prestamos directamente dal el link de descarga del pdf)
     ";
 }
 
@@ -294,6 +298,21 @@ if (preg_match('/auxilio|funerario|falleci|muerto|muerte|prevision|previsión|se
     { \"accion\": \"REGISTRAR_PREVISION\", \"codigo_solicitud\": 500, \"tipo_prestamo\": [NUMERO_OCULTO], \"nombre_fallecido\": \"...\", \"dni_fallecido\": \"...\", \"fecha_fallecido\": \"...\", \"codigo_banco\": [NUMERO_OCULTO], \"cuenta_bancaria\": \"...\" }
     ";
 }
+// ---------------------------------------------------------
+// 4. CARGAR MANUAL DE CONOCIMIENTO (SOLO SI ES NECESARIO)
+// ---------------------------------------------------------
+// __DIR__ obtiene la ruta dinámica correcta (sirve para Windows XAMPP y Linux VPS)
+$rutaConocimiento = __DIR__ . '/conocimiento.txt';
+$conocimientoTexto = "";
+
+// REGLA DE ORO DE VELOCIDAD: Si el usuario tecleó un solo número (1 al 8), 
+// NO leemos el manual de 1000 líneas porque es un trámite directo.
+$esAtajoNumerico = preg_match('/^[1-8]$/', trim($preguntaUserMin));
+
+if (!$esAtajoNumerico && file_exists($rutaConocimiento)) {
+    $conocimientoTexto = file_get_contents($rutaConocimiento);
+    $conocimientoTexto = preg_replace("/\n+/", "\n", $conocimientoTexto);
+}
 
 // ---------------------------------------------------------
 // 4. CONFIGURAR LA IA (GEMINI) - PROMPT FINAL SÚPER LIGERO
@@ -304,10 +323,43 @@ $linkReporte = "reporte.php?nsa=" . $id_socio;
 $promptSistema = "Eres el Asistente Virtual de la Cooperativa Polo Jimenez. Atendiendo al socio: $nombreSocio (NSA: $id_socio).
 FECHA ACTUAL: $fechaHoy
 
+
+
+REGLA DE SALUDO (¡ESTRICTA!):
+El sistema ya saludó al usuario visualmente y le mostró el menú principal en la pantalla de bienvenida. 
+NUNCA repitas el saludo ni vuelvas a imprimir el menú de opciones por tu cuenta. 
+Si el usuario simplemente dice \"Hola\" o \"Buenos días\", responde de forma directa preguntándole qué número de opción desea o en qué trámite lo puedes ayudar hoy. No imprimas listas.
+
+REGLA DE MENÚ PRINCIPAL (ATAJOS NUMÉRICOS):
+Al iniciar, se le ha mostrado un menú numerado al usuario. Si el usuario responde ÚNICAMENTE con un número (del 1 al 8), asume su intención inmediatamente:
+- Si escribe \"1\": Asume que quiere un Préstamo. Pregúntale de qué tipo y por qué monto. 
+- Si escribe \"2\": Asume que quiere Previsión Social. Pregúntale si el fallecido es el Socio, Cónyuge, Hijo o Padre.
+- Si escribe \"3\": Asume que quiere Actualizar Datos. Pídele su nuevo correo o celular.
+- Si escribe \"4\": Revisa tu información de rifas y dile si ganó algo.
+- Si escribe \"5\" o pregunta por su delegado: NO converses ni escribas texto adicional. Responde INMEDIATAMENTE y EXCLUSIVAMENTE con la etiqueta: [ACCION:VER_DELEGADOS]
+- Si escribe \"6\": NO CONVERSES. Genera INMEDIATAMENTE el JSON de \"DERIVAR_HUMANO\".
+- Si escribe \"7\": Entrégale DIRECTAMENTE este enlace para su estado de cuenta, no pidas más datos: [Descargar Estado de Cuenta]($linkReporte)
+- Si escribe \"8\": Revisa la lista de 'MIS PRÉSTAMOS ACTUALES'. 
+   * REGLA DE AHORRO: Si el socio tiene EXACTAMENTE UN SOLO préstamo activo, NO le preguntes de cuál quiere el cronograma. Responde INMEDIATAMENTE y EXCLUSIVAMENTE con la etiqueta: [ACCION:VER_CRONOGRAMA_REAL|PRESTAMO:NombreDelPrestamo]
+   * Si tiene VARIOS préstamos activos, pregúntale de cuál de ellos desea ver el detalle.
+   * Si NO TIENE préstamos, infórmale amablemente que no registra préstamos vigentes.
+
 DATOS GENERALES:
 - DNI: $dniDb | Correo: $correoDb | Celular: $telfDb
 - Aportes: S/ $saldoAportes | Deuda: S/ $deudaTotal | Fondo: S/ $fondoRetiro
 - Estado de cuenta: [Descargar PDF]($linkReporte)
+
+MANUAL DE CONOCIMIENTO DE LA COOPERATIVA:
+Utiliza esta información EXCLUSIVAMENTE si el usuario hace preguntas generales o institucionales sobre la cooperativa. 
+$conocimientoTexto
+
+FORMATO VISUAL PARA DIRECTIVOS Y COMITÉS:
+Si el socio te pregunta por los directivos, el consejo de administración o los comités, extrae la información del MANUAL DE CONOCIMIENTO y muéstrala ESTRICTAMENTE en una tabla HTML.
+- Usa la etiqueta <table style=\"width:100%; border-collapse: collapse; margin-top: 10px; font-size: 13px;\">
+- Para las cabeceras usa: <th style=\"border: 1px solid #ddd; padding: 8px; background-color: #21409A; color: white; text-align: left;\"> (Las columnas deben ser: Órgano/Comité | Cargo | Nombre).
+- Para las celdas usa: <td style=\"border: 1px solid #ddd; padding: 8px;\">
+
+REGLA DE MENÚ PRINCIPAL (ATAJOS NUMÉRICOS):
 
 MODO 4: ACTUALIZACIÓN DE DATOS
 Si actualiza correo/celular genera: { \"accion\": \"ACTUALIZAR_DATOS\", \"nuevo_correo\": \"...\", \"nuevo_celular\": \"...\" }
@@ -346,7 +398,11 @@ REGLAS ESTRICTAS:
 // ---------------------------------------------------------
 // 5. LLAMADA A GEMINI
 // ---------------------------------------------------------
-$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw';
+//$apiKey = 'AIzaSyA4UuPqEaLX6qvU1p-UpE_GKII7hhad8hc';
+//  $apiKey = 'AIzaSyBndoIjMeTd_1dr5GLMYf99yYY9YkllIS8';
+//$apiKey = 'AIzaSyDtvc4TZ1ERbnfm3hkBapiFV8xN5cPOHPA';
+$apiKey = 'AIzaSyA3zTlVYT9FbzueiL4dPz-yqAt3RbiAX8k';
+//$apiKey = 'AIzaSyCd_juKD1zXAO0jUL6F83bgpG7SBVSj2Xw';
 $respuestaFinal = consultarGemini($apiKey, $promptSistema, $preguntaUser, $historial);
 
 // ---------------------------------------------------------
@@ -436,7 +492,6 @@ if ($jsonDetectado) {
         }
     }
 
-    // --- CASO 3: REGISTRAR SOLICITUD ---
     // --- CASO 3: REGISTRAR SOLICITUD ---
     if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_SOLICITUD') {
 
@@ -567,29 +622,27 @@ if ($jsonDetectado) {
         }
         oci_free_statement($stmt);
     }
-}
 
+    //CASO 5
+    if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_RECLAMO') {
 
-//CASO 5
-if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_RECLAMO') {
+        $tipoSolicitud = $jsonDetectado['codigo_solicitud']; // 997
+        $tipoPrestamo  = $jsonDetectado['tipo_prestamo'];    // 1
+        $observacion   = $jsonDetectado['observacion'];      // El texto del reclamo
 
-    $tipoSolicitud = $jsonDetectado['codigo_solicitud']; // 997
-    $tipoPrestamo  = $jsonDetectado['tipo_prestamo'];    // 1
-    $observacion   = $jsonDetectado['observacion'];      // El texto del reclamo
+        $celular       = substr($jsonDetectado['celular'] ?? $telfDb, 0, 18);
+        $correo        = substr($jsonDetectado['correo'] ?? $correoDb, 0, 100);
 
-    $celular       = substr($jsonDetectado['celular'] ?? $telfDb, 0, 18);
-    $correo        = substr($jsonDetectado['correo'] ?? $correoDb, 0, 100);
+        // Datos nulos/por defecto para reclamos según tu base de datos
+        $monto         = 0;
+        $tipoBanco     = null;
+        $numCuenta     = '0';
+        $periodo       = date("Y");
+        $estado        = '1';
+        $usuarioSys    = 'SOLWEB'; // Tal como se ve en tu imagen para los reclamos
 
-    // Datos nulos/por defecto para reclamos según tu base de datos
-    $monto         = 0;
-    $tipoBanco     = null;
-    $numCuenta     = '0';
-    $periodo       = date("Y");
-    $estado        = '1';
-    $usuarioSys    = 'SOLWEB'; // Tal como se ve en tu imagen para los reclamos
-
-    // Insert incluyendo la columna OBSERVACION
-    $sqlInsert = "INSERT INTO SOLICITUDVIRTUAL (
+        // Insert incluyendo la columna OBSERVACION
+        $sqlInsert = "INSERT INTO SOLICITUDVIRTUAL (
                         ID, CIP, NOMBRECOMPLETO, NUMERODOCUMENTO, 
                         TIPOSOLICITUD, TIPOPRESTAMO, MONTOSOLICITADO, 
                         CORREO, TELEFONO, TIPOBANCO, NUMERODEPOSITO, 
@@ -604,34 +657,93 @@ if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'REGISTRAR_R
                         :obs
                       )";
 
-    $stmt = oci_parse($conn, $sqlInsert);
+        $stmt = oci_parse($conn, $sqlInsert);
 
-    // Bind de variables regulares
-    oci_bind_by_name($stmt, ":cip", $id_socio);
-    oci_bind_by_name($stmt, ":nombre", $nombreSocio);
-    oci_bind_by_name($stmt, ":dni", $dniDb);
-    oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
-    oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
-    oci_bind_by_name($stmt, ":monto", $monto);
-    oci_bind_by_name($stmt, ":correo", $correo);
-    oci_bind_by_name($stmt, ":telf", $celular);
-    oci_bind_by_name($stmt, ":tipobanco", $tipoBanco);
-    oci_bind_by_name($stmt, ":numcuenta", $numCuenta);
-    oci_bind_by_name($stmt, ":estado", $estado);
-    oci_bind_by_name($stmt, ":periodo", $periodo);
-    oci_bind_by_name($stmt, ":usersys", $usuarioSys);
+        // Bind de variables regulares
+        oci_bind_by_name($stmt, ":cip", $id_socio);
+        oci_bind_by_name($stmt, ":nombre", $nombreSocio);
+        oci_bind_by_name($stmt, ":dni", $dniDb);
+        oci_bind_by_name($stmt, ":tiposol", $tipoSolicitud);
+        oci_bind_by_name($stmt, ":tipoprest", $tipoPrestamo);
+        oci_bind_by_name($stmt, ":monto", $monto);
+        oci_bind_by_name($stmt, ":correo", $correo);
+        oci_bind_by_name($stmt, ":telf", $celular);
+        oci_bind_by_name($stmt, ":tipobanco", $tipoBanco);
+        oci_bind_by_name($stmt, ":numcuenta", $numCuenta);
+        oci_bind_by_name($stmt, ":estado", $estado);
+        oci_bind_by_name($stmt, ":periodo", $periodo);
+        oci_bind_by_name($stmt, ":usersys", $usuarioSys);
 
-    // Bind de la observación
-    oci_bind_by_name($stmt, ":obs", $observacion);
+        // Bind de la observación
+        oci_bind_by_name($stmt, ":obs", $observacion);
 
-    if (@oci_execute($stmt)) {
-        $respuestaFinal = "✅ **¡Tu reclamo ha sido registrado correctamente!**\nLamentamos los inconvenientes. Un representante revisará tu caso y se comunicará contigo al $celular.";
-    } else {
-        $e = oci_error($stmt);
-        $respuestaFinal = "❌ Error al registrar el reclamo: " . $e['message'];
+        if (@oci_execute($stmt)) {
+            $respuestaFinal = "✅ **¡Tu reclamo ha sido registrado correctamente!**\nLamentamos los inconvenientes. Un representante revisará tu caso y se comunicará contigo al $celular.";
+        } else {
+            $e = oci_error($stmt);
+            $respuestaFinal = "❌ Error al registrar el reclamo: " . $e['message'];
+        }
+        oci_free_statement($stmt);
     }
-    oci_free_statement($stmt);
+    // --- CASO 6: DERIVACIÓN A HUMANO (Tablas CHAT_SESION y CHAT_MENSAJE) ---
+    if (isset($jsonDetectado['accion']) && $jsonDetectado['accion'] === 'DERIVAR_HUMANO') {
+        $motivo = $jsonDetectado['motivo'] ?? 'Solicitud general de asesor humano';
+        $idSesion = null;
+
+        // A. Buscar si el socio ya tiene una sesión abierta
+        $sqlCheck = "SELECT ID_SESION FROM SISGODBA.CHAT_SESION WHERE NSA = :nsa AND ESTADO IN ('BOT', 'ESPERA') ORDER BY ID_SESION DESC";
+        $stmtCheck = oci_parse($conn, $sqlCheck);
+        oci_bind_by_name($stmtCheck, ":nsa", $id_socio);
+        @oci_execute($stmtCheck);
+
+        if ($row = oci_fetch_assoc($stmtCheck)) {
+            $idSesion = $row['ID_SESION'];
+            // Actualizar la sesión existente
+            $sqlUpd = "UPDATE SISGODBA.CHAT_SESION SET ESTADO = 'ESPERA' WHERE ID_SESION = :idsesion";
+            $stmtUpd = oci_parse($conn, $sqlUpd);
+            oci_bind_by_name($stmtUpd, ":idsesion", $idSesion);
+            @oci_execute($stmtUpd);
+            oci_free_statement($stmtUpd);
+        }
+        oci_free_statement($stmtCheck);
+
+        // B. Si no tenía sesión, le creamos una nueva
+        if (!$idSesion) {
+            $sqlId = "SELECT NVL(MAX(ID_SESION), 0) + 1 AS NUEVO_ID FROM SISGODBA.CHAT_SESION";
+            $stmtId = oci_parse($conn, $sqlId);
+            @oci_execute($stmtId);
+            $rowId = oci_fetch_assoc($stmtId);
+            $idSesion = $rowId['NUEVO_ID'];
+            oci_free_statement($stmtId);
+
+            $sqlNew = "INSERT INTO SISGODBA.CHAT_SESION (ID_SESION, NSA, ESTADO) VALUES (:idsesion, :nsa, 'ESPERA')";
+            $stmtNew = oci_parse($conn, $sqlNew);
+            oci_bind_by_name($stmtNew, ":idsesion", $idSesion);
+            oci_bind_by_name($stmtNew, ":nsa", $id_socio);
+            @oci_execute($stmtNew);
+            oci_free_statement($stmtNew);
+        }
+
+        // C. Insertar el mensaje del sistema (Contexto)
+        $sqlMsg = "INSERT INTO SISGODBA.CHAT_MENSAJE (ID_MENSAJE, ID_SESION, REMITENTE, MENSAJE) 
+                   VALUES ((SELECT NVL(MAX(ID_MENSAJE), 0) + 1 FROM SISGODBA.CHAT_MENSAJE), :idsesion, 'SISTEMA', :mensaje)";
+        $stmtMsg = oci_parse($conn, $sqlMsg);
+        $mensajeContexto = "🔴 [ALERTA DEL BOT]: El socio ha solicitado hablar con un asesor. Motivo detectado: " . $motivo;
+        oci_bind_by_name($stmtMsg, ":idsesion", $idSesion);
+        oci_bind_by_name($stmtMsg, ":mensaje", $mensajeContexto);
+        @oci_execute($stmtMsg);
+        oci_free_statement($stmtMsg);
+
+        // D. Responderle al usuario y mandar la señal a la UI
+        $respuestaFinal = "⏳ Entendido. Te estoy transfiriendo con un asesor de la cooperativa para que revise tu caso. Por favor, mantente en línea...";
+        $uiAction = "ACTIVAR_CHAT_HUMANO";
+    }
 }
+
+
+
+
+
 
 oci_close($conn);
 
@@ -676,7 +788,22 @@ if (preg_match('/\[ACCION:VER_CRONOGRAMA_REAL\|PRESTAMO:(.*?)\]/', $respuestaFin
 
     $respuestaFinal = preg_replace('/\[ACCION:VER_CRONOGRAMA_REAL(.*?)\]/', $mensajeReal, $respuestaFinal);
 }
+// =======================================================
+// INTERCEPTOR: DESCARGAR PDF DE DELEGADOS
+// =======================================================
+if (strpos($respuestaFinal, '[ACCION:VER_DELEGADOS]') !== false) {
 
+    // Armamos la URL apuntando al nuevo script PDF
+    $urlDelegadosPdf = "./delegados_pdf.php?nsa=" . urlencode($id_socio);
+
+    // Diseñamos el mensaje con el botón HTML idéntico al del cronograma
+    $mensajeDelegados = "¡Listo! He generado el documento oficial con la información de los delegados asignados a tu área.\n\n";
+
+    $mensajeDelegados .= "<a href='" . $urlDelegadosPdf . "' target='_blank' style='display: inline-block; background-color: #21409A; color: white; padding: 10px 15px; text-decoration: none; border-radius: 5px; font-weight: bold; font-family: Arial, sans-serif; margin-top: 10px;'>📄 Descargar Lista de Delegados PDF</a>";
+
+    // Reemplazamos la etiqueta por el mensaje visual
+    $respuestaFinal = str_replace('[ACCION:VER_DELEGADOS]', $mensajeDelegados, $respuestaFinal);
+}
 
 
 //-------------------------------------------------------
@@ -686,51 +813,64 @@ if (preg_match('/\[ACCION:VER_CRONOGRAMA_REAL\|PRESTAMO:(.*?)\]/', $respuestaFin
 // Finalmente, enviamos $respuestaFinal (ya modificada) al frontend
 echo json_encode(["respuesta" => $respuestaFinal, "ui_action" => $uiAction]);
 // ---------------------------------------------------------
-// FUNCIÓN CURL
+// FUNCIÓN CURL (OPTIMIZADA CON SYSTEM INSTRUCTION NATIVO)
 // ---------------------------------------------------------
 function consultarGemini($apiKey, $sistema, $usuario, $historialPrevio)
 {
     $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" . $apiKey;
-    $contents = [];
-    $contents[] = ["role" => "user", "parts" => [["text" => $sistema]]];
-    $contents[] = ["role" => "model", "parts" => [["text" => "Entendido."]]];
 
+    // 1. Array solo de mensajes de chat (Historial + Mensaje actual)
+    $contents = [];
 
     if (!empty($historialPrevio)) {
         foreach ($historialPrevio as $msg) {
+            // Filtramos el saludo inyectado por el sistema en JavaScript para no saturar
             if (isset($msg['role']) && isset($msg['parts'][0]['text'])) {
                 $contents[] = ["role" => $msg['role'], "parts" => [["text" => $msg['parts'][0]['text']]]];
             }
         }
     }
+    // El mensaje que acaba de enviar el usuario
     $contents[] = ["role" => "user", "parts" => [["text" => $usuario]]];
-    $data = ["contents" => $contents];
+
+    // 2. Armamos el Data con el System Instruction Nativo
+    $data = [
+        "system_instruction" => [
+            "parts" => [
+                ["text" => $sistema]
+            ]
+        ],
+        "contents" => $contents
+    ];
 
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
-    curl_setopt($ch, CURLOPT_PROXY, '192.168.10.250:8080');
+    curl_setopt($ch, CURLOPT_PROXY, '192.168.10.250:8080'); // Descomenta si usas proxy
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+
+    // TIEMPO LÍMITE: Si la API de Google demora más de 10 segundos, cortamos para no congelar tu web
+    curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
     if (curl_errno($ch)) {
-        return "Error CURL: " . curl_error($ch);
+        return "Error de conexión con el servidor IA. Intenta de nuevo. (" . curl_error($ch) . ")";
     }
     curl_close($ch);
 
     $json = json_decode($response, true);
-    // NUEVO: 1. Interceptar el límite de cuota (Error 429)
+
     if ($httpCode == 429) {
-        return "Haz llegado al limite del plan gratuito de estudiantes, te recomiendo mejorar el plan de Gemini.";
+        return "Has llegado al límite del plan de la API. Intenta en un par de minutos.";
     }
 
     if (isset($json['candidates'][0]['content']['parts'][0]['text'])) {
         return $json['candidates'][0]['content']['parts'][0]['text'];
     } else {
-        // NUEVO: Imprimimos el código HTTP para saber qué falló
         return "❌ Error API (Código HTTP: $httpCode). Respuesta de Google: " . $response;
     }
 }
