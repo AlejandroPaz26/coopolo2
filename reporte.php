@@ -1,4 +1,6 @@
 <?php
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
 // reporte.php - ESTADO DE CUENTA FULL (Réplica Exacta)
 define('FPDF_FONTPATH', 'fpdf186/font/');
 require('fpdf186/fpdf.php');

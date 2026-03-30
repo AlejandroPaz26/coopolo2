@@ -122,7 +122,7 @@ $pdf->Cell(0, 10, utf8_decode('Documento generado automáticamente por el Asiste
 // Salida del PDF
 // 3. GUARDAMOS EL PDF EN EL SERVIDOR PARA LA PRÓXIMA VEZ (Letra 'F')
 // Nota: Debes crear una carpeta llamada "pdfs_generados" y darle permisos
-$pdf->Output('F', $rutaArchivoPdf);
+$pdf->Output('I', $rutaArchivoPdf);
 
 // 4. LUEGO SE LO MOSTRAMOS AL USUARIO EN PANTALLA (Letra 'I')
 $pdf->Output('I', 'Delegados_PoloJimenez_' . $nsa . '.pdf');

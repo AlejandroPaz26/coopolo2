@@ -376,6 +376,6 @@ $pdf->Cell(30, 6, 'S/ ' . number_format($totalMonto, 2), 0, 1, 'R');
 
 oci_close($conn);
 // Guardamos la copia física y mostramos en pantalla
-$pdf->Output('F', $rutaArchivoPdf);
+$pdf->Output('I', $rutaArchivoPdf);
 $pdf->Output('I', 'Cronograma_' . $prestamoLimpio . '.pdf');
 ?>
