@@ -1,382 +1,639 @@
-<!DOCTYPE html>
-<html lang="es">
+    <!DOCTYPE html>
+    <html lang="es">
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Asistente Polo Jimenez</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: transparent;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-        }
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Asistente Polo Jimenez</title>
+        <style>
+            body {
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                background: transparent;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                height: 100vh;
+                margin: 0;
+            }
 
-        .card {
-            background: white;
-            border-radius: 15px;
-            box-shadow: none;
-            overflow: hidden;
-            width: 100%;
-            height: 100%;
-            display: flex;
-            flex-direction: column;
-            position: relative;
-        }
+            .card {
+                background: white;
+                border-radius: 15px;
+                box-shadow: none;
+                overflow: hidden;
+                width: 100%;
+                height: 100%;
+                display: flex;
+                flex-direction: column;
+                position: relative;
+            }
 
-        .hidden {
-            display: none !important;
-        }
+            .hidden {
+                display: none !important;
+            }
 
-        .chat-header {
-            background: #21409A;
-            color: white;
-            padding: 15px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
+            .chat-header {
+                background: #21409A;
+                color: white;
+                padding: 15px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+            }
 
-        #cajaChat {
-            flex: 1;
-            overflow-y: auto;
-            padding: 1rem;
-            background: #f9f9f9;
-            display: flex;
-            flex-direction: column;
-        }
+            #cajaChat {
+                flex: 1;
+                overflow-y: auto;
+                padding: 1rem;
+                background: #f9f9f9;
+                display: flex;
+                flex-direction: column;
+            }
 
-        .msg {
-            padding: 12px 16px;
-            border-radius: 12px;
-            margin-bottom: 10px;
-            max-width: 85%;
-            word-wrap: break-word;
-            font-size: 0.95rem;
-            line-height: 1.5;
-            text-align: left;
-        }
+            .msg {
+                padding: 12px 16px;
+                border-radius: 12px;
+                margin-bottom: 10px;
+                max-width: 85%;
+                word-wrap: break-word;
+                font-size: 0.95rem;
+                line-height: 1.5;
+                text-align: left;
+            }
 
-        .bot {
-            background-color: #ffffff;
-            color: #333;
-            border: 1px solid #e0e0e0;
-            align-self: flex-start;
-            border-bottom-left-radius: 2px;
-            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-        }
+            .bot {
+                background-color: #ffffff;
+                color: #333;
+                border: 1px solid #e0e0e0;
+                align-self: flex-start;
+                border-bottom-left-radius: 2px;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            }
 
-        .user {
-            background-color: #21409A;
-            color: white;
-            align-self: flex-end;
-            border-bottom-right-radius: 2px;
-            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-        }
+            .user {
+                background-color: #21409A;
+                color: white;
+                align-self: flex-end;
+                border-bottom-right-radius: 2px;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+            }
 
-        .msg ul,
-        .msg ol {
-            margin: 5px 0 5px 20px;
-            padding: 0;
-        }
+            .msg ul,
+            .msg ol {
+                margin: 5px 0 5px 20px;
+                padding: 0;
+            }
 
-        .msg li {
-            margin-bottom: 4px;
-        }
+            .msg li {
+                margin-bottom: 4px;
+            }
 
-        .msg a {
-            color: #0056b3;
-            font-weight: bold;
-            text-decoration: underline;
-        }
+            .msg a {
+                color: #0056b3;
+                font-weight: bold;
+                text-decoration: underline;
+            }
 
-        .input-area {
-            padding: 15px;
-            border-top: 1px solid #eee;
-            display: flex;
-            gap: 10px;
-            background: white;
-        }
+            .input-area {
+                padding: 15px;
+                border-top: 1px solid #eee;
+                display: flex;
+                gap: 10px;
+                background: white;
+            }
 
-        .input-area input {
-            flex: 1;
-            padding: 12px;
-            border: 1px solid #ddd;
-            border-radius: 25px;
-            outline: none;
-        }
+            .input-area input {
+                flex: 1;
+                padding: 12px;
+                border: 1px solid #ddd;
+                border-radius: 25px;
+                outline: none;
+            }
 
-        .input-area button {
-            background: #21409A;
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 25px;
-            cursor: pointer;
-            font-weight: bold;
-        }
+            .input-area button {
+                background: #21409A;
+                color: white;
+                border: none;
+                padding: 10px 20px;
+                border-radius: 25px;
+                cursor: pointer;
+                font-weight: bold;
+            }
 
-        .btn-salir {
-            background-color: #ff4d4d;
-            color: white;
-            border: none;
-            padding: 6px 12px;
-            border-radius: 5px;
-            font-weight: bold;
-            cursor: pointer;
-            font-size: 13px;
-        }
+            .btn-salir {
+                background-color: #ff4d4d;
+                color: white;
+                border: none;
+                padding: 6px 12px;
+                border-radius: 5px;
+                font-weight: bold;
+                cursor: pointer;
+                font-size: 13px;
+            }
 
-        /* Estilos para cuando el chat está bloqueado / pensando */
-        .input-area input:disabled {
-            background-color: #f1f1f1;
-            cursor: not-allowed;
-        }
+            /* Estilos para cuando el chat está bloqueado / pensando */
+            .input-area input:disabled {
+                background-color: #f1f1f1;
+                cursor: not-allowed;
+            }
 
-        .input-area button:disabled {
-            background-color: #999;
-            cursor: not-allowed;
-        }
-    </style>
-</head>
+            .input-area button:disabled {
+                background-color: #999;
+                cursor: not-allowed;
+            }
 
-<body>
+             
+            .msg table {
+                width: 100%;
+                border-collapse: collapse;
+                margin-top: 10px;
+                margin-bottom: 10px;
+                font-size: 0.85rem; /* Letra un poco más pequeña para que quepa bien en móvil */
+                border-radius: 8px;
+                overflow: hidden; /* Redondea los bordes de toda la tabla */
+                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1); /* Sombra elegante */
+            }
 
-    <div id="chat-screen" class="card">
+            .msg th {
+                background-color: #21409A; /* Azul corporativo */
+                color: #ffffff;
+                text-align: left;
+                padding: 12px 10px;
+                font-weight: bold;
+            }
 
-        <div class="chat-header">
-            <div>
-                <h3 style="margin: 0; font-size: 16px;">🤖 Asistente Virtual</h3>
-                <span id="txt-estado-sesion" style="font-size: 12px; color: #a5d8ff;">Modo Público</span>
+            .msg td {
+                padding: 10px;
+                border-bottom: 1px solid #e0e0e0;
+                background-color: #ffffff;
+                vertical-align: middle;
+            }
+
+            /* Efecto cebra para leer mejor las filas */
+            .msg tr:nth-child(even) td {
+                background-color: #f8f9fc;
+            }
+
+            /* Quitamos la línea de la última fila */
+            .msg tr:last-child td {
+                border-bottom: none;
+            }
+
+            /* Estilo para los enlaces de Teléfono y Correo dentro del chat */
+            .msg a {
+                color: #21409A;
+                text-decoration: none;
+                font-weight: bold;
+                transition: color 0.2s ease;
+            }
+
+            .msg a:hover {
+                text-decoration: underline;
+                color: #1a337a;
+            }
+        </style>
+    </head>
+
+    <body>
+
+        <div id="chat-screen" class="card">
+
+            <div class="chat-header">
+                <div>
+                    <h3 style="margin: 0; font-size: 16px;">🤖 Asistente Virtual</h3>
+                    <span id="txt-estado-sesion" style="font-size: 12px; color: #a5d8ff;">Modo Público</span>
+                </div>
+                <button id="btn-cerrar-sesion" class="btn-salir hidden" onclick="cerrarSesion()">Salir</button>
             </div>
-            <button id="btn-cerrar-sesion" class="btn-salir hidden" onclick="cerrarSesion()">Salir</button>
+
+            <div id="cajaChat"></div>
+
+            <div class="input-area">
+                <input type="text" id="mensajeUsuario" placeholder="Escribe aquí..."
+                    onkeypress="if(event.key==='Enter') enviar()">
+
+                <button id="btnVoz" title="Dictar por voz" style="font-size: 20px; cursor: pointer; background: none; border: none;">🎤</button>
+                <button id="btnEnviar" onclick="enviar()">Enviar</button>
+            </div>
+
         </div>
 
-        <div id="cajaChat"></div>
+        <script>
+            let modoChat = 'BOT';
+            let ultimoMensajeAsesorId = 0;
+            let radarAsesor = null;
+            let socioIdActual = null;
+            let socioNombreActual = null;
+            let historialConversacion = [];
+            let modoPassword = false;
+            let modoNSA = false;
+            let temporizadorEspera = null;
+            let etapaEspera = 1;
 
-        <div class="input-area">
-            <input type="text" id="mensajeUsuario" placeholder="Escribe aquí..."
-                onkeypress="if(event.key==='Enter') enviar()">
-            <button onclick="enviar()">Enviar</button>
-        </div>
+            window.onload = function () {
+                iniciarModoPublico();
 
-    </div>
-
-    <script>
-        let modoChat = 'BOT';
-        let ultimoMensajeAsesorId = 0;
-        let radarAsesor = null;
-        let socioIdActual = null;
-        let socioNombreActual = null;
-        let historialConversacion = [];
-        let modoPassword = false;
-        let modoNSA = false;
-
-        window.onload = function () {
-            iniciarModoPublico();
-
-            // NUEVO: Solo convierte a mayúsculas si el bot pidió el NSA
-            document.getElementById('mensajeUsuario').addEventListener('input', function () {
-                if (modoNSA === true) {
-                    this.value = this.value.toUpperCase();
-                }
-            });
-        };
-
-        function iniciarModoPublico() {
-            socioIdActual = null;
-            socioNombreActual = null;
-            historialConversacion = [];
-            modoChat = 'BOT';
-            modoPassword = false;
-            document.getElementById('mensajeUsuario').type = "text";
-            document.getElementById('mensajeUsuario').placeholder = "Escribe aquí...";
-
-            document.getElementById('cajaChat').innerHTML = '';
-            document.getElementById('btn-cerrar-sesion').classList.add('hidden');
-            document.getElementById('txt-estado-sesion').textContent = 'Modo Público';
-
-            const saludoPublico = `¡Hola! Soy el Asistente Virtual de la Cooperativa Polo Jiménez. 👋<br><br>
-            Puedo darte información general sobre nosotros.<br><br>
-            <i>🔒 Si deseas ver tu estado de cuenta, préstamos o hacer trámites, simplemente dímelo y te ayudaré a identificarte.</i>`;
-
-            agregarMensaje(saludoPublico, 'bot', true);
-        }
-
-        function cerrarSesion() {
-            iniciarModoPublico();
-            if (radarAsesor) clearInterval(radarAsesor);
-            ultimoMensajeAsesorId = 0;
-        }
-
-        async function enviar() {
-            const input = document.getElementById('mensajeUsuario');
-            const btnEnviar = document.querySelector('.input-area button'); // Seleccionamos el botón
-            const texto = input.value.trim();
-            if (!texto) return;
-
-            const eraPasswordEsteTurno = modoPassword;
-
-            if (modoPassword || input.type === "password") {
-                agregarMensaje("••••••", 'user');
-            } else {
-                agregarMensaje(texto, 'user');
-            }
-            input.value = '';
-
-            if (modoChat === 'HUMANO') {
-                enviarMensajeAsesorHumano(texto);
-                return;
-            }
-
-            // ----------------------------------------------------
-            // 1. BLOQUEAR INPUT Y BOTÓN (A prueba de impacientes)
-            // ----------------------------------------------------
-            input.disabled = true;
-            btnEnviar.disabled = true;
-            let placeholderOriginal = input.placeholder;
-            input.placeholder = "Esperando respuesta...";
-
-            // 2. Mostrar "Escribiendo..." con ID seguro
-            const idCarga = agregarMensaje('Escribiendo...', 'bot');
-
-            try {
-                const resp = await fetch('chat.php', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        id_socio: socioIdActual,
-                        pregunta: texto,
-                        historial: historialConversacion
-                    })
+                // NUEVO: Solo convierte a mayúsculas si el bot pidió el NSA
+                document.getElementById('mensajeUsuario').addEventListener('input', function () {
+                    if (modoNSA === true) {
+                        this.value = this.value.toUpperCase();
+                    }
                 });
-                const data = await resp.json();
+            };
 
-                // 3. BORRAR "Escribiendo..." (Sin fallas)
-                const mensajeCarga = document.getElementById(idCarga);
-                if (mensajeCarga) mensajeCarga.remove();
+            function iniciarModoPublico() {
+                socioIdActual = null;
+                socioNombreActual = null;
+                historialConversacion = [];
+                modoChat = 'BOT';
+                modoPassword = false;
+                document.getElementById('mensajeUsuario').type = "text";
+                document.getElementById('mensajeUsuario').placeholder = "Escribe aquí...";
 
-                // --- MANEJO DE SEÑALES DE UI ---
-                if (data.ui_action === "ACTIVAR_PASSWORD") {
-                    input.type = "password";
-                    placeholderOriginal = "Ingresa tu contraseña...";
-                    modoPassword = true;
-                } else if (data.ui_action === "DESACTIVAR_PASSWORD") {
-                    input.type = "text";
-                    placeholderOriginal = "Escribe aquí...";
-                    modoPassword = false;
-                } else if (data.ui_action === "LOGIN_SUCCESS") {
-                    input.type = "text";
-                    placeholderOriginal = "Escribe aquí...";
-                    modoPassword = false;
+                document.getElementById('cajaChat').innerHTML = '';
+                document.getElementById('btn-cerrar-sesion').classList.add('hidden');
+                document.getElementById('txt-estado-sesion').textContent = 'Modo Público';
 
-                    socioIdActual = data.socio_nsa;
-                    socioNombreActual = data.socio_nombre;
+                const saludoPublico = `¡Hola! Soy el Asistente Virtual de la Cooperativa Polo Jiménez. 👋<br><br>
+                Puedo darte información general sobre nosotros.<br><br>
+                <i>🔒 Si deseas ver tu estado de cuenta, préstamos o hacer trámites, simplemente dímelo y te ayudaré a identificarte.</i>`;
 
-                    document.getElementById('txt-estado-sesion').textContent = 'Socio Conectado';
-                    document.getElementById('btn-cerrar-sesion').classList.remove('hidden');
-                    historialConversacion = [];
-                } else if (data.ui_action === "ACTIVAR_CHAT_HUMANO") {
-                    modoChat = 'HUMANO';
-                    placeholderOriginal = "Escribe tu mensaje para el asesor...";
-                    if (radarAsesor) clearInterval(radarAsesor);
-                    radarAsesor = setInterval(escucharAlAsesor, 3000);
-                }
+                agregarMensaje(saludoPublico, 'bot', true);
+            }
 
-                const respuestaHTML = formatearRespuesta(data.respuesta);
-                agregarMensaje(respuestaHTML, 'bot', true);
+            function cerrarSesion() {
+                iniciarModoPublico();
+                if (radarAsesor) clearInterval(radarAsesor);
+                ultimoMensajeAsesorId = 0;
+            }
 
-                // --- DETECTOR INTELIGENTE DE MAYÚSCULAS ---
-                // Si el bot menciona "NSA", activamos las mayúsculas para el siguiente turno.
-                if (data.respuesta.includes('NSA') || data.respuesta.includes('número de socio')) {
-                    modoNSA = true;
+            async function enviar() {
+                const input = document.getElementById('mensajeUsuario');
+                const btnEnviar = document.getElementById('btnEnviar');// Seleccionamos el botón
+                const texto = input.value.trim();
+                if (!texto) return;
+
+                const eraPasswordEsteTurno = modoPassword;
+
+                if (modoPassword || input.type === "password") {
+                    agregarMensaje("••••••", 'user');
                 } else {
-                    modoNSA = false;
+                    agregarMensaje(texto, 'user');
                 }
-                // ------------------------------------------
+                input.value = '';
 
-                let textoParaHistorial = (eraPasswordEsteTurno) ? "[CONTRASEÑA_OCULTA]" : texto;
-                historialConversacion.push({ role: "user", parts: [{ text: textoParaHistorial }] });
-                historialConversacion.push({ role: "model", parts: [{ text: data.respuesta }] });
+                if (modoChat === 'HUMANO') {
+                    enviarMensajeAsesorHumano(texto);
+                    return;
+                }
 
-            } catch (e) {
-                console.error(e);
-                const mensajeCarga = document.getElementById(idCarga);
-                if (mensajeCarga) mensajeCarga.textContent = "Error de conexión ❌";
-            } finally {
                 // ----------------------------------------------------
-                // 4. DESBLOQUEAR INPUT Y BOTÓN (Pase lo que pase)
+                // 1. BLOQUEAR INPUT Y BOTÓN (A prueba de impacientes)
                 // ----------------------------------------------------
-                input.disabled = false;
-                btnEnviar.disabled = false;
-                input.placeholder = placeholderOriginal;
-                input.focus(); // Regresa el cursor a la caja de texto automáticamente
-            }
-        }
+                input.disabled = true;
+                btnEnviar.disabled = true;
+                let placeholderOriginal = input.placeholder;
+                input.placeholder = "Esperando respuesta...";
 
-        async function enviarMensajeAsesorHumano(texto) {
-            try {
-                await fetch('chat_humano.php', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ id_socio: socioIdActual, mensaje: texto, accion: "ENVIAR_MENSAJE" })
-                });
-            } catch (e) {
-                agregarMensaje("Error al enviar mensaje.", 'bot');
-            }
-        }
+                // 2. Mostrar "Escribiendo..." con ID seguro
+                const idCarga = agregarMensaje('Escribiendo...', 'bot');
 
-        async function escucharAlAsesor() {
-            if (modoChat !== 'HUMANO' || !socioIdActual) return;
-            try {
-                const resp = await fetch(`chat_humano_leer.php?nsa=${socioIdActual}&ultimo_id=${ultimoMensajeAsesorId}`);
-                const data = await resp.json();
-
-                if (data.success && data.data.length > 0) {
-                    data.data.forEach(msg => {
-                        if (msg.texto.includes('[FIN_CHAT_HUMANO]')) {
-                            let textoLimpio = msg.texto.replace('[FIN_CHAT_HUMANO]', '').trim();
-                            agregarMensaje("🤖 <b>Sistema:</b><br>" + textoLimpio, 'bot', true);
-                            modoChat = 'BOT';
-                            clearInterval(radarAsesor);
-                            radarAsesor = null;
-                            document.getElementById('mensajeUsuario').placeholder = "Escribe aquí...";
-                        } else {
-                            agregarMensaje("👨‍💼 <b>Asesor:</b><br>" + msg.texto, 'bot', true);
-                        }
-                        ultimoMensajeAsesorId = msg.id;
+                try {
+                    const resp = await fetch('chat.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            id_socio: socioIdActual,
+                            pregunta: texto,
+                            historial: historialConversacion
+                        })
                     });
+                    const data = await resp.json();
+
+                    // 3. BORRAR "Escribiendo..." (Sin fallas)
+                    const mensajeCarga = document.getElementById(idCarga);
+                    if (mensajeCarga) mensajeCarga.remove();
+
+                    // --- MANEJO DE SEÑALES DE UI ---
+                    if (data.ui_action === "ACTIVAR_PASSWORD") {
+                        input.type = "password";
+                        placeholderOriginal = "Ingresa tu contraseña...";
+                        modoPassword = true;
+                    } else if (data.ui_action === "DESACTIVAR_PASSWORD") {
+                        input.type = "text";
+                        placeholderOriginal = "Escribe aquí...";
+                        modoPassword = false;
+                    } else if (data.ui_action === "LOGIN_SUCCESS") {
+                        input.type = "text";
+                        placeholderOriginal = "Escribe aquí...";
+                        modoPassword = false;
+
+                        socioIdActual = data.socio_nsa;
+                        socioNombreActual = data.socio_nombre;
+
+                        document.getElementById('txt-estado-sesion').textContent = 'Socio Conectado';
+                        document.getElementById('btn-cerrar-sesion').classList.remove('hidden');
+                        historialConversacion = [];
+                    } else if (data.ui_action === "ACTIVAR_CHAT_HUMANO") {
+                        modoChat = 'HUMANO';
+                        placeholderOriginal = "Escribe tu mensaje para el asesor...";
+                        if (radarAsesor) clearInterval(radarAsesor);
+                        radarAsesor = setInterval(escucharAlAsesor, 3000);
+
+                        etapaEspera = 1;
+                        iniciarRelojEspera(1.5)//un minuto y medio para que el asesor tome el chat, si no, preguntamos al socio si desea seguir esperando;
+                    }
+
+                    const respuestaHTML = formatearRespuesta(data.respuesta);
+                    agregarMensaje(respuestaHTML, 'bot', true);
+
+                    // --- DETECTOR INTELIGENTE DE MAYÚSCULAS ---
+                    // Si el bot menciona "NSA", activamos las mayúsculas para el siguiente turno.
+                    if (data.respuesta.includes('NSA') || data.respuesta.includes('número de socio')) {
+                        modoNSA = true;
+                    } else {
+                        modoNSA = false;
+                    }
+                    // ------------------------------------------
+
+                    let textoParaHistorial = (eraPasswordEsteTurno) ? "[CONTRASEÑA_OCULTA]" : texto;
+                    historialConversacion.push({ role: "user", parts: [{ text: textoParaHistorial }] });
+                    historialConversacion.push({ role: "model", parts: [{ text: data.respuesta }] });
+
+                } catch (e) {
+                    console.error(e);
+                    const mensajeCarga = document.getElementById(idCarga);
+                    if (mensajeCarga) mensajeCarga.textContent = "Error de conexión ❌";
+                } finally {
+                    // ----------------------------------------------------
+                    // 4. DESBLOQUEAR INPUT Y BOTÓN (Pase lo que pase)
+                    // ----------------------------------------------------
+                    input.disabled = false;
+                    btnEnviar.disabled = false;
+                    input.placeholder = placeholderOriginal;
+                    input.focus(); // Regresa el cursor a la caja de texto automáticamente
                 }
-            } catch (e) { }
-        }
+            }
 
-        function agregarMensaje(texto, tipo, esHTML = false) {
-            const div = document.createElement('div');
-            div.className = `msg ${tipo}`;
-            // Math.random() asegura que si llegan 2 mensajes en el mismo milisegundo, no se crucen los IDs
-            div.id = 'msg-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
-            if (esHTML) div.innerHTML = texto; else div.textContent = texto;
-            const caja = document.getElementById('cajaChat');
-            caja.appendChild(div);
-            caja.scrollTop = caja.scrollHeight;
-            return div.id;
-        }
+            async function enviarMensajeAsesorHumano(texto) {
+                try {
+                    await fetch('chat_humano.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id_socio: socioIdActual, mensaje: texto, accion: "ENVIAR_MENSAJE" })
+                    });
+                } catch (e) {
+                    agregarMensaje("Error al enviar mensaje.", 'bot');
+                }
+            }
 
-        function formatearRespuesta(texto) {
-            if (!texto) return "";
-            let html = texto.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
-            html = html.replace(/(?<!href=")(https?:\/\/[^\s\)]+)/g, '<a href="$1" target="_blank">$1</a>');
-            html = html.replace(/\*\*([^\*]+)\*\*/g, '<b>$1</b>');
-            html = html.replace(/\n/g, '<br>');
-            html = html.replace(/(<\/?(?:table|tbody|thead|tr|th|td)[^>]*>)<br>/g, '$1');
-            html = html.replace(/<br>(<\/?(?:table|tbody|thead|tr|th|td)[^>]*>)/g, '$1');
-            return html;
-        }
-    </script>
-</body>
+            async function escucharAlAsesor() {
+                if (modoChat !== 'HUMANO' || !socioIdActual) return;
+                try {
+                    const resp = await fetch(`chat_humano_leer.php?nsa=${socioIdActual}&ultimo_id=${ultimoMensajeAsesorId}`);
+                    const data = await resp.json();
 
-</html>
+                    if (data.success && data.data.length > 0) {
+                        
+                        // NUEVO: Bandera para saber si realmente habló el humano
+                        let habloAsesorReal = false; 
+
+                        data.data.forEach(msg => {
+                            if (msg.texto.includes('[FIN_CHAT_HUMANO]')) {
+                                let textoLimpio = msg.texto.replace('[FIN_CHAT_HUMANO]', '').trim();
+                                agregarMensaje("🤖 <b>Sistema:</b><br>" + textoLimpio, 'bot', true);
+                                modoChat = 'BOT';
+                                clearInterval(radarAsesor);
+                                radarAsesor = null;
+                                document.getElementById('mensajeUsuario').placeholder = "Escribe aquí...";
+                            
+                            } else if (msg.texto.includes('[ALERTA DEL BOT]')) {
+                                // Es el mensaje automático de la BD. ¡NO hacemos nada, lo ignoramos!
+                            
+                            } else {
+                                // ¡Este SÍ es un mensaje de carne y hueso!
+                                habloAsesorReal = true;
+                                agregarMensaje("👨‍💼 <b>Asesor:</b><br>" + msg.texto, 'bot', true);
+                            }
+                            
+                            ultimoMensajeAsesorId = msg.id;
+                        });
+
+                        // NUEVO: SOLO apagamos el reloj de paciencia si el humano escribió algo
+                        if (habloAsesorReal) {
+                            clearTimeout(temporizadorEspera);
+                        }
+                    }
+                } catch (e) { }
+            }
+
+            function agregarMensaje(texto, tipo, esHTML = false) {
+                const div = document.createElement('div');
+                div.className = `msg ${tipo}`;
+                // Math.random() asegura que si llegan 2 mensajes en el mismo milisegundo, no se crucen los IDs
+                div.id = 'msg-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+                if (esHTML) div.innerHTML = texto; else div.textContent = texto;
+                const caja = document.getElementById('cajaChat');
+                caja.appendChild(div);
+                caja.scrollTop = caja.scrollHeight;
+                return div.id;
+            }
+
+            function formatearRespuesta(texto) {
+                if (!texto) return "";
+
+                // 1. Formato básico (Enlaces y Negritas)
+                let html = texto.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+                html = html.replace(/(?<!href=")(https?:\/\/[^\s\)]+)/g, '<a href="$1" target="_blank">$1</a>');
+                html = html.replace(/\*\*([^\*]+)\*\*/g, '<b>$1</b>');
+
+                // 2. PARSER DE TABLAS MARKDOWN
+                const lineas = html.split('\n');
+                let enTabla = false;
+                let htmlResult = [];
+
+                for (let i = 0; i < lineas.length; i++) {
+                    let linea = lineas[i].trim();
+
+                    // Si la línea parece una fila de tabla (empieza y termina con barra)
+                    if (linea.startsWith('|') && linea.endsWith('|')) {
+                        if (!enTabla) {
+                            htmlResult.push('<div style="overflow-x: auto;"><table>');
+                            enTabla = true;
+                        }
+
+                        // Ignoramos la línea separadora de formato (|---|---|)
+                        if (linea.replace(/[|\-\s]/g, '') === '') continue;
+
+                        // Extraemos el texto de cada celda
+                        let celdas = linea.split('|').slice(1, -1);
+                        let filaHtml = '<tr>';
+                        
+                        // Si es la primera fila de la tabla, usamos <th> (cabecera), sino <td> (cuerpo)
+                        let etiqueta = (htmlResult[htmlResult.length - 1] === '<div style="overflow-x: auto;"><table>') ? 'th' : 'td';
+                        
+                        celdas.forEach(celda => {
+                            filaHtml += `<${etiqueta}>${celda.trim()}</${etiqueta}>`;
+                        });
+                        filaHtml += '</tr>';
+                        htmlResult.push(filaHtml);
+
+                    } else {
+                        // Si veníamos de una tabla y el texto ya no lo es, la cerramos
+                        if (enTabla) {
+                            htmlResult.push('</table></div>');
+                            enTabla = false;
+                        }
+                        // Agregamos el texto normal con su salto de línea
+                        htmlResult.push(linea + '<br>');
+                    }
+                }
+
+                // Por si la respuesta terminó justo en una tabla
+                if (enTabla) {
+                    htmlResult.push('</table></div>');
+                }
+
+                // 3. Limpieza final de saltos de línea innecesarios alrededor de bloques HTML
+                let finalHtml = htmlResult.join('');
+                finalHtml = finalHtml.replace(/(<\/?(?:table|tbody|thead|tr|th|td|div)[^>]*>)<br>/g, '$1');
+                
+                return finalHtml;
+            }
+
+            // --- MÓDULO DE DICTADO DE VOZ ---
+    const btnVoz = document.getElementById('btnVoz');
+    const inputMensaje = document.getElementById('mensajeUsuario'); // Asegúrate de que este ID coincida con tu input
+
+    // Verificamos si el navegador soporta la API de voz
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (SpeechRecognition) {
+        const reconocimiento = new SpeechRecognition();
+        
+        // Configuración clave
+        reconocimiento.continuous = false; // Se detiene al hacer una pausa larga
+        reconocimiento.lang = 'es-PE';     // Español adaptado al acento local
+        reconocimiento.interimResults = false;
+
+        // Cuando el usuario hace clic en el micrófono
+        btnVoz.addEventListener('click', (e) => {
+            e.preventDefault();
+            try {
+                reconocimiento.start();
+                btnVoz.innerText = '🔴'; // Cambiamos el icono para indicar que está grabando
+                inputMensaje.placeholder = "Escuchando...";
+            } catch (error) {
+                console.log("El micrófono ya está encendido.");
+            }
+        });
+
+        // Cuando la IA termina de transcribir la voz
+        reconocimiento.addEventListener('result', (evento) => {
+            const transcripcion = evento.results[0][0].transcript;
+            
+            // Pegamos lo que escuchó en la caja de texto
+            inputMensaje.value += transcripcion; 
+            
+            // Restauramos el botón
+            btnVoz.innerText = '🎤';
+            inputMensaje.placeholder = "Escribe tu mensaje aquí...";
+            
+            // Opcional: Si quieres que se envíe automáticamente al terminar de hablar, 
+            // descomenta la siguiente línea llamando a tu función de enviar:
+            // enviarMensajeAlServidor(); 
+        });
+
+        // Si hay un error (ej. el usuario bloqueó el permiso del micrófono)
+        reconocimiento.addEventListener('error', (evento) => {
+            console.error('Error de voz:', evento.error);
+            btnVoz.innerText = '🎤';
+            inputMensaje.placeholder = "Escribe tu mensaje aquí...";
+            if (evento.error === 'not-allowed') {
+                alert("Para usar el dictado, debes permitir el acceso al micrófono en tu navegador.");
+            }
+        });
+
+        // Cuando detecta silencio y termina
+        reconocimiento.addEventListener('speechend', () => {
+            reconocimiento.stop();
+            btnVoz.innerText = '🎤';
+        });
+
+    } else {
+        // Si el navegador es muy antiguo y no lo soporta, ocultamos el botón
+        btnVoz.style.display = 'none';
+        console.warn('El dictado de voz no es soportado en este navegador.');
+    }
+
+    // ========================================================
+            // MÓDULO WFM: CONTROL DE PACIENCIA DEL SOCIO
+            // ========================================================
+            function iniciarRelojEspera(minutos) {
+                clearTimeout(temporizadorEspera);
+                temporizadorEspera = setTimeout(() => {
+                    preguntarSiSigueEsperando();
+                }, minutos * 60 * 1000);
+            }
+
+            function preguntarSiSigueEsperando() {
+                // Si ya no está en modo humano, ignoramos
+                if (modoChat !== 'HUMANO') return;
+
+                let idBotones = "botones-espera-" + Date.now();
+                let msgText = "⏳ Por el momento todos los asesores están ocupados. ¿Deseas seguir esperando en la línea?";
+                
+                // Creamos dos botones estilizados
+                let botonesHTML = `
+                    <div id="${idBotones}" style="display: flex; gap: 10px; margin-top: 15px;">
+                        <button onclick="btnSiEsperar('${idBotones}')" style="background: #28a745; color: white; border: none; padding: 10px; border-radius: 5px; cursor: pointer; font-weight: bold; flex: 1;">SÍ, ESPERAR</button>
+                        <button onclick="btnNoVolverBot('${idBotones}')" style="background: #dc3545; color: white; border: none; padding: 10px; border-radius: 5px; cursor: pointer; font-weight: bold; flex: 1;">NO, VOLVER AL BOT</button>
+                    </div>
+                `;
+                
+                agregarMensaje("🤖 <b>Sistema:</b><br>" + msgText + botonesHTML, 'bot', true);
+            }
+
+            function btnSiEsperar(idContenedorBotones) {
+                // Ocultamos los botones para que no los vuelva a apretar
+                document.getElementById(idContenedorBotones).style.display = 'none';
+                
+                agregarMensaje("SÍ, ESPERAR", 'user', false);
+                agregarMensaje("🤖 <b>Sistema:</b><br>De acuerdo, mantendremos tu posición prioritaria en la fila.", 'bot', true);
+                
+                // Iniciamos la etapa 2 (espera 5 minutos más)
+                etapaEspera = 2;
+                iniciarRelojEspera(1.5); // Un minuto y medio más de espera 
+            }
+
+            async function btnNoVolverBot(idContenedorBotones) {
+                // Ocultamos los botones
+                document.getElementById(idContenedorBotones).style.display = 'none';
+                
+                agregarMensaje("NO, VOLVER AL BOT", 'user', false);
+                clearTimeout(temporizadorEspera); // Apagamos el reloj
+                
+                agregarMensaje("🤖 <b>Sistema:</b><br>Entendido. He cancelado tu solicitud de transferencia. Hemos vuelto al asistente automático. ¿En qué más te puedo ayudar?", 'bot', true);
+                
+                // 1. Regresamos la interfaz al modo BOT
+                modoChat = 'BOT';
+                clearInterval(radarAsesor);
+                radarAsesor = null;
+                document.getElementById('mensajeUsuario').placeholder = "Escribe aquí...";
+                
+                // 2. Avisamos a Oracle que el socio salió de la fila (Cambiar ESTADO a 'BOT')
+                try {
+                    await fetch('volver_al_bot.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ nsa: socioIdActual })
+                    });
+                } catch (e) { 
+                    console.error("Error al cancelar la espera en la Base de Datos"); 
+                }
+            }
+
+        </script>
+    </body>
+
+    </html>

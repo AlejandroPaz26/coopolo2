@@ -6,12 +6,24 @@ ini_set('display_errors', 0);
 require 'db.php';
 header("Content-Type: application/json; charset=UTF-8");
 
-// Usamos TO_CHAR para evitar el error ORA-01722 (Invalid Number)
-$sql = "SELECT S.ID_SESION, S.NSA, W.NOMBRESCOMPLETOS 
-        FROM SISGODBA.CHAT_SESION S
-        JOIN SISGODBA.WEBLOGIN W ON TO_CHAR(S.NSA) = TO_CHAR(W.C_SOCIO)
-        WHERE S.ESTADO = 'ESPERA'
-        ORDER BY S.ID_SESION ASC";
+// BLINDAJE 1: TO_CHAR en el C_SOCIO y NSA para evitar el Invalid Number
+// BLINDAJE 2: Cambiamos el alias de la fecha a FECHA_FORMATO para que no choque
+$sql = "
+    SELECT 
+        ID_SESION, 
+        NSA, 
+        ESTADO,
+        (SELECT NOMBRESCOMPLETOS FROM WEBLOGIN WHERE TO_CHAR(C_SOCIO) = TO_CHAR(CHAT_SESION.NSA) AND ROWNUM = 1) AS NOMBRE,
+        (SELECT TELEFONO FROM WEBLOGIN WHERE TO_CHAR(C_SOCIO) = TO_CHAR(CHAT_SESION.NSA) AND ROWNUM = 1) AS TELEFONO,
+        TO_CHAR(INICIO_ESPERA, 'YYYY-MM-DD\"T\"HH24:MI:SS') AS FECHA_ISO,
+        TO_CHAR(INICIO_ESPERA, 'HH24:MI:SS') AS HORA_SOLO -- <-- NUEVO: Extraemos solo la hora
+    FROM 
+        SISGODBA.CHAT_SESION 
+    WHERE 
+        ESTADO IN ('ESPERA', 'ABANDONADO')
+    ORDER BY 
+        INICIO_ESPERA ASC
+";
 
 $stmt = oci_parse($conn, $sql);
 
@@ -26,7 +38,11 @@ while ($row = oci_fetch_assoc($stmt)) {
     $sesiones[] = [
         'id_sesion' => $row['ID_SESION'],
         'nsa' => $row['NSA'],
-        'nombre' => $row['NOMBRESCOMPLETOS']
+        'estado' => $row['ESTADO'],
+        'nombre' => $row['NOMBRE'] ? $row['NOMBRE'] : 'Usuario Anónimo', 
+        'telefono' => $row['TELEFONO'] ? $row['TELEFONO'] : 'No registrado',
+        'inicio_espera' => $row['FECHA_ISO'],
+        'hora_llegada' => $row['HORA_SOLO'] // <-- NUEVO: Lo pasamos al JSON
     ];
 }
 

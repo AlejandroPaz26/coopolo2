@@ -23,51 +23,28 @@ if (file_exists($rutaArchivoPdf) && (time() - filemtime($rutaArchivoPdf)) < 8640
     }
 
 // =======================================================================
-// 1. OBTENER LOS DATOS ORIGINALES DEL DESEMBOLSO (VERSIÓN DEFINITIVA)
+// 1. OBTENER LOS DATOS ORIGINALES (MODERNIZADO CON VISTA)
 // =======================================================================
 $sqlPrestamo = "SELECT * FROM (
-                    SELECT S.NUMEROCUENTA, S.PERIODO, S.NUMEROSOLICITUD,
-                           S.PRESTAMO, S.MONTOSOLICITADO, S.MONTOOTORGADO, S.NUMEROCUOTAS, S.MONTOCUOTA, S.SALDOPRESTAMO,
-                           S.CUOTASPAGADAS, 
-                           TO_CHAR(NVL(S.FECHAPROGRAMACION, S.FECHASOLICITUD), 'DD/MM/YYYY') AS FECHA_INICIO,
-                           SP.TASAINTERES, SP.FORMADEGRAVAMEN, SP.DEGRAVAMEN, 
-                           SP.DIASPAGO, SP.PERIODOGRACIA, SP.TIPOCUOTA,
-                           PR.CONDICION AS CONDICION_REAL, 
-                        -- El dato maestro de la tabla PRESTAMO
-                        PR.REAJUSTE AS REAJUSTE_OFICIAL,
-                        PR.TOTALREAJUSTE AS TOTALREAJUSTE_OFICIAL,
-                        PR.MONTOCUOTA AS CUOTA_OFICIAL,
-                           NVL(PD.TIPOINTERES, 2) AS TIPO_INTERES_REAL,
-                           (SELECT NOMBRESCOMPLETOS FROM WEBLOGIN WHERE C_SOCIO = S.NSA AND ROWNUM=1) AS NOMBRE,
-                           NVL(SY9.TBLDESCRI, '19') AS DIA_BLOQUEO
-                    FROM SISGODBA.VHD_SEGUIMIENTOPRESTAMOS S
-                    JOIN SISGODBA.SOLICITUDPRESTAMO SP 
-                      ON S.NUMEROCUENTA = SP.NUMEROCUENTA 
-                     AND S.PERIODO = SP.PERIODO 
-                     AND S.NUMEROSOLICITUD = SP.NUMEROSOLICITUD
-                    JOIN SISGODBA.PRESTAMO PR -- Unimos la tabla maestra
-                      ON S.NUMEROCUENTA = PR.NUMEROCUENTA
-                     AND S.PERIODO = PR.PERIODO
-                     AND S.NUMEROSOLICITUD = PR.NUMEROSOLICITUD
-                    LEFT JOIN SISGODBA.PRESTAMODETALLE PD 
-                      ON SP.PERIODO = PD.PERIODOSOLICITUD 
-                     AND SP.NUMEROSOLICITUD = PD.NUMEROSOLICITUD
-                    LEFT JOIN SISGODBA.DATOSSOCIO DS ON S.CODIGOPERSONA = DS.CODIGOPERSONA
-                    LEFT JOIN SISGODBA.SYST900 SY9 ON DS.DESTINOENVIO = SY9.TBLCODARG AND SY9.TBLCODTAB = 94
-                    WHERE S.NSA = :nsa 
-                      AND UPPER(S.PRESTAMO) LIKE UPPER(:nom) 
-                      AND S.ESTPR = 2 
-                    ORDER BY S.FECHASOLICITUD DESC
+                    SELECT * FROM VW_CB_PRESTAMO_MASTER
+                    WHERE NSA = :nsa 
+                      -- TRANSLATE borra tildes para comparar limpiamente
+                      AND UPPER(TRANSLATE(PRESTAMO, 'ÁÉÍÓÚáéíóú', 'AEIOUAEIOU')) LIKE UPPER(TRANSLATE(:nom, 'ÁÉÍÓÚáéíóú', 'AEIOUAEIOU'))
+                      AND ESTADO_PRESTAMO = 2 
+                    ORDER BY FECHASOLICITUD DESC
                 ) WHERE ROWNUM = 1";
 
 $stmt = oci_parse($conn, $sqlPrestamo);
 oci_bind_by_name($stmt, ":nsa", $nsa);
-$likePrestamo = "%" . $nombrePrestamo . "%";
+
+// Convertimos espacios en % por si hay dobles espacios en la BD
+$busquedaInteligente = str_replace(' ', '%', trim($nombrePrestamo));
+$likePrestamo = "%" . $busquedaInteligente . "%";
+
 oci_bind_by_name($stmt, ":nom", $likePrestamo);
 oci_execute($stmt);
 $prestamo = oci_fetch_assoc($stmt);
 oci_free_statement($stmt);
-
 if (!$prestamo) {
     die("No se encontró el préstamo activo '$nombrePrestamo' para este socio.");
 }
@@ -253,8 +230,7 @@ $pdf->SetFont('Arial', 'B', 10);
 $pdf->Cell(35, 6, 'Socio:', 0, 0, 'L');
 $pdf->SetFont('Arial', '', 10);
 // Usamos utf8_decode para que las Ñ y tildes del nombre salgan perfectas
-$pdf->Cell(0, 6, utf8_decode($prestamo['NOMBRE'] ?? 'SOCIO NO REGISTRADO'), 0, 1, 'L');
-
+$pdf->Cell(0, 6, utf8_decode($prestamo['NOMBRE_SOCIO'] ?? 'SOCIO NO REGISTRADO'), 0, 1, 'L');
 $pdf->SetFont('Arial', 'B', 10);
 $pdf->Cell(35, 6, 'Nro. Serie (NSA):', 0, 0, 'L');
 $pdf->SetFont('Arial', '', 10);
@@ -375,7 +351,7 @@ $pdf->Cell(100, 6, 'TOTALES ESTIMADOS:', 0, 0, 'R');
 $pdf->Cell(30, 6, 'S/ ' . number_format($totalMonto, 2), 0, 1, 'R');
 
 oci_close($conn);
-// Guardamos la copia física y mostramos en pantalla
-$pdf->Output('I', $rutaArchivoPdf);
+// Guardamos la copia física (F) y mostramos en pantalla (I)
+$pdf->Output('F', $rutaArchivoPdf); // ¡ESTA LETRA DEBE SER 'F', tú la tienes como 'I'!
 $pdf->Output('I', 'Cronograma_' . $prestamoLimpio . '.pdf');
 ?>

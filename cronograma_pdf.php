@@ -22,7 +22,7 @@ $sqlConfig = "SELECT * FROM (
                        NVL(PD.TIPOINTERES, 3) AS TIPO_INTERES_REAL
                 FROM SISGODBA.VHD_SEGUIMIENTOPRESTAMOS S
                 JOIN SISGODBA.SOLICITUDPRESTAMO SP 
-                  ON S.NUMEROCUENTA = SP.NUMEROCUENTA 
+                  ON S.NUMEROCUENTA = SP.NUMEROCUENTA   
                  AND S.PERIODO = SP.PERIODO 
                  AND S.NUMEROSOLICITUD = SP.NUMEROSOLICITUD
                 LEFT JOIN SISGODBA.PRESTAMODETALLE PD 
@@ -145,46 +145,79 @@ $pdf->SetFont('Arial', 'B', 9);
 $pdf->Cell(0, 6, ' TABLA DE AMORTIZACION PROYECTADA', 0, 1, 'L', true);
 $pdf->Ln(1);
 
-$header = ['Cuota', 'Vencimiento', 'Amortizacion', 'Interes', 'Reajuste', 'Cuota Total', 'Saldo'];
-$w = [12, 25, 28, 25, 25, 30, 35]; // Total: 180mm. Entra perfecto en la página.
-$pdf->SetFont('Arial', 'B', 8); $pdf->SetFillColor(33, 64, 154); $pdf->SetTextColor(255);
-for($i=0; $i<count($header); $i++) $pdf->Cell($w[$i], 7, utf8_decode($header[$i]), 1, 0, 'C', true);
+// ELIMINAMOS REAJUSTE Y REDISTRIBUIMOS LOS 180mm DE ANCHO
+$header = ['Cuota', 'Vencimiento', 'Amortizacion', 'Interes', 'Cuota Total', 'Saldo'];
+$w = [15, 30, 35, 30, 35, 35]; // Suma exacta de 180mm
+$pdf->SetFont('Arial', 'B', 8); 
+$pdf->SetFillColor(33, 64, 154); 
+$pdf->SetTextColor(255);
+
+for($i=0; $i<count($header); $i++) {
+    $pdf->Cell($w[$i], 7, utf8_decode($header[$i]), 1, 0, 'C', true);
+}
 $pdf->Ln();
 
 // Dibujar las filas de la tabla
-$pdf->SetFont('Arial', '', 8); $pdf->SetTextColor(0);
+$pdf->SetFont('Arial', '', 8); 
+$pdf->SetTextColor(0);
 $fill = false;
+
+// Acumuladores para los totales inferiores (Ya no sumamos reajuste)
 $totalMonto = 0;
+$totalInteres = 0;
+$totalAmort = 0;
 
 for ($i = 0; $i < count($arrNum); $i++) {
     if (empty($arrNum[$i])) continue; // Prevención de líneas vacías
 
     $fechaReg = substr($arrFec[$i], 0, 2) . '/' . substr($arrFec[$i], 2, 2) . '/' . substr($arrFec[$i], 4, 4);
-    $totalMonto += (float)$arrMonto[$i];
+    
+    $amort = (float)$arrAmo[$i];
+    $interes = (float)$arrInt[$i];
+
+    // REGLA FINANCIERA CORREGIDA: Cuota = Amortización + Interés
+    $cuotaPura = $amort + $interes;
+
+    // Sumamos a los acumuladores
+    $totalAmort += $amort;
+    $totalInteres += $interes;
+    $totalMonto += $cuotaPura;
 
     $pdf->SetFillColor(245);
     $pdf->Cell($w[0], 6, $arrNum[$i], 'LR', 0, 'C', $fill);
     $pdf->Cell($w[1], 6, $fechaReg, 'LR', 0, 'C', $fill);
-    $pdf->Cell($w[2], 6, number_format((float)$arrAmo[$i], 2), 'LR', 0, 'R', $fill);
-    $pdf->Cell($w[3], 6, number_format((float)$arrInt[$i], 2), 'LR', 0, 'R', $fill);
-    $pdf->Cell($w[4], 6, number_format((float)$arrReaj[$i], 2), 'LR', 0, 'R', $fill); // NUEVO: Dibuja Reajuste
+    $pdf->Cell($w[2], 6, number_format($amort, 2), 'LR', 0, 'R', $fill);
+    $pdf->Cell($w[3], 6, number_format($interes, 2), 'LR', 0, 'R', $fill);
 
+    // Cuota Total
     $pdf->SetFont('Arial', 'B', 8);
-    $pdf->Cell($w[4], 6, number_format((float)$arrMonto[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->Cell($w[4], 6, number_format($cuotaPura, 2), 'LR', 0, 'R', $fill); 
     $pdf->SetFont('Arial', '', 8);
 
-// Dibuja el Saldo deudor con color un poco más gris si lo deseas
+    // Saldo deudor
     $pdf->SetTextColor(80, 80, 80); 
-    $pdf->Cell($w[6], 6, number_format((float)$arrSaldo[$i], 2), 'LR', 0, 'R', $fill);
-    $pdf->SetTextColor(0); // Regresamos al color negro
+    $pdf->Cell($w[5], 6, number_format((float)$arrSaldo[$i], 2), 'LR', 0, 'R', $fill);
+    $pdf->SetTextColor(0); 
     
     $pdf->Ln();
     $fill = !$fill;
 }
-$pdf->Cell(array_sum($w), 0, '', 'T');
-$pdf->Ln(2);
 
-$pdf->SetFont('Arial', 'B', 9);
+// =======================================================================
+// FILA DE TOTALES (Alineada perfectamente a las 5 columnas)
+// =======================================================================
+$pdf->SetFont('Arial', 'B', 8);
+$pdf->SetFillColor(235, 240, 245); // Fondo azul claro
+$pdf->Cell($w[0] + $w[1], 7, 'TOTALES:', 1, 0, 'R', true);
+$pdf->Cell($w[2], 7, number_format($totalAmort, 2), 1, 0, 'R', true);
+$pdf->Cell($w[3], 7, number_format($totalInteres, 2), 1, 0, 'R', true);
+$pdf->Cell($w[4], 7, number_format($totalMonto, 2), 1, 0, 'R', true);
+$pdf->Cell($w[5], 7, '', 1, 1, 'C', true); // Casillero de saldo vacío
+
+$pdf->Ln(4);
+
+// Resumen Grande Inferior
+$pdf->SetFont('Arial', 'B', 10);
 $pdf->Cell(130, 6, 'TOTAL PROYECTADO A PAGAR:', 0, 0, 'R');
 $pdf->Cell(40, 6, 'S/ ' . number_format($totalMonto, 2), 0, 1, 'R');
 

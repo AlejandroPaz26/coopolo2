@@ -1,3 +1,9 @@
+<?php
+session_start();
+// Rescatamos el nombre, si no hay, le ponemos "Asesor" por defecto
+$nombre_asesor_actual = $_SESSION["nombre"] ?? 'Asesor';
+?>
+
 <!DOCTYPE html>
 <html lang="es">
 
@@ -167,16 +173,32 @@
             font-style: italic;
             margin-top: 50px;
         }
+
+        .socio-item.abandonado {
+            background-color: #f3e5f5; /* Fondo morado clarito */
+            border-left: 4px solid #9c27b0; /* Borde morado fuerte */
+        }
     </style>
 </head>
 
 <body>
 
-    <div class="sidebar">
-        <div class="sidebar-header">Socios en Espera 🕒</div>
+<div class="sidebar">
+        
+        <div class="sidebar-header">
+            <div style="font-size: 12px; font-weight: normal; margin-bottom: 8px; color: #a5d8ff; text-align: left;">
+                👤 <?php echo $nombre_asesor_actual; ?>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span>Socios en Espera 🕒</span>
+                <div id="icono-estado" title="Activo" style="width: 15px; height: 15px; background-color: #28a745; border-radius: 50%;"></div>
+            </div>
+        </div>
+
         <div class="lista-socios" id="contenedor-socios">
             <div class="mensaje-info">Cargando cola...</div>
         </div>
+        
     </div>
 
     <div class="chat-area">
@@ -187,17 +209,43 @@
         <div class="chat-messages" id="caja-mensajes">
             <div class="mensaje-info">Aquí aparecerá la conversación del socio.</div>
         </div>
-        <div class="chat-input">
+        <div class="chat-input" id="area-input-normal">
             <input type="text" id="inputAsesor" placeholder="Escribe tu mensaje aquí..." disabled onkeypress="verificarEnter(event)">
             <button id="btnEnviar" disabled onclick="enviarMensaje()">Enviar</button>
+        </div>
+        <div id="area-mensaje-abandonado" style="display: none; padding: 15px; background-color: #f3e5f5; text-align: center; color: #9c27b0; border-top: 1px solid #ccc;">
+            ⚠️ El socio se retiró del chat de espera.<br>
+            <strong>Por favor, comunicarse inmediatamente con el socio al número: <span id="telefono-socio" style="font-size: 18px; text-decoration: underline;"></span></strong>
         </div>
     </div>
 
     <script>
         let sesionActiva = null;
         let intervaloMensajes;
+        let tiempoInactivo = 0;
+        const limiteInactividad = 0.5;
 
-        // 5. Cerrar el ticket actual
+        // Resetea el contador cada vez que el asesor mueve el mouse o teclea
+
+        window.onload = resetearInactividad;
+        window.onmousemove = resetearInactividad;
+        window.onkeypress = resetearInactividad;
+
+
+        function resetearInactividad() {
+            tiempoInactivo = 0;
+            document.getElementById("icono-estado").style.backgroundColor = "#28a745"; // Verde (Activo)
+            // Opcional: Enviar un AJAX rápido al backend diciendo "Estoy vivo"
+        }
+
+        // Un reloj invisible que cuenta los minutos
+        setInterval(function() {
+            tiempoInactivo++;
+            if (tiempoInactivo >= limiteInactividad) {
+                document.getElementById("icono-estado").style.backgroundColor = "#ccc"; // Gris (Inactivo)
+            }
+        }, 60000); // Se ejecuta cada 1 minuto
+                // 5. Cerrar el ticket actual
         async function cerrarTicket() {
             if (!sesionActiva) return;
             if (!confirm("¿Estás seguro de que resolviste el caso y quieres cerrar este chat?")) return;
@@ -227,42 +275,102 @@
         }
 
         // 1. Cargar cola de la izquierda
+        // 1. Cargar cola de la izquierda (AHORA CON DETECTOR DE ERRORES)
         async function cargarSociosEnEspera() {
+            const contenedor = document.getElementById('contenedor-socios');
             try {
                 const resp = await fetch('api_sesiones.php');
                 const data = await resp.json();
-                const contenedor = document.getElementById('contenedor-socios');
 
-                if (data.data.length === 0) {
+                // NUEVO: Si PHP nos avisa que Oracle falló, lo pintamos de rojo en la pantalla
+                if (data.success === false) {
+                    contenedor.innerHTML = `<div class="mensaje-info" style="color: red; font-weight: bold;">❌ Error de BD: <br>${data.message}</div>`;
+                    return;
+                }
+
+                // NUEVO: Si "data.data" no existe, evitamos que el panel colapse
+                if (!data.data || data.data.length === 0) {
                     contenedor.innerHTML = '<div class="mensaje-info">No hay socios en espera. 🎉</div>';
                     return;
                 }
 
+                
                 let html = '';
                 data.data.forEach(socio => {
                     const activo = sesionActiva === socio.id_sesion ? 'activo' : '';
+                    const claseAbandonado = socio.estado === 'ABANDONADO' ? 'abandonado' : '';
+                    const etiquetaCronometro = socio.estado === 'ABANDONADO' ? 'Rendido' : '00:00';
+
                     html += `
-                        <div class="socio-item ${activo}" onclick='seleccionarSocio(${socio.id_sesion}, "${socio.nombre}", "${socio.nsa}")'>
-                            <div class="socio-nombre">${socio.nombre}</div>
-                            <div class="socio-nsa">NSA: ${socio.nsa} | Sesión: #${socio.id_sesion}</div>
+                        <div class="socio-item ${activo} ${claseAbandonado}" data-inicio-espera="${socio.inicio_espera}" data-estado="${socio.estado}" onclick='seleccionarSocio(${socio.id_sesion}, "${socio.nombre}", "${socio.nsa}", "${socio.estado}", "${socio.telefono}")'>
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div class="socio-nombre">${socio.nombre}</div>
+                                <div class="cronometro" style="font-weight: bold; color: ${socio.estado === 'ABANDONADO' ? '#9c27b0' : '#d9534f'}; font-size: 12px;">${etiquetaCronometro}</div>
+                            </div>
+                            
+                            <div class="socio-nsa" style="margin-top: 8px;">
+                                <strong>NSA:</strong> ${socio.nsa} | 📱 <strong>${socio.telefono}</strong><br>
+                                <span style="font-size: 11px; color: #555;">🕒 Llegada: ${socio.hora_llegada}</span><br>
+                                <span style="font-size: 10px; color: #888;">Sesión: #${socio.id_sesion} ${socio.estado === 'ABANDONADO' ? '⚠️' : ''}</span>
+                            </div>
                         </div>`;
                 });
                 contenedor.innerHTML = html;
-            } catch (e) {}
+            } catch (e) {
+                // Si PHP devuelve un error fatal (como un error 500), lo capturamos aquí
+                contenedor.innerHTML = `<div class="mensaje-info" style="color: red;">❌ Fallo de conexión con api_sesiones.php.<br>Revisa que el archivo no tenga errores de sintaxis.</div>`;
+                console.error("Error crítico:", e);
+            }
         }
 
+        
+        
         // 2. Al hacer clic en un socio
-        function seleccionarSocio(id_sesion, nombre, nsa) {
+        async function seleccionarSocio(id_sesion, nombre, nsa, estado, telefono) {
+            
+            // --- NUEVO: INTENTO DE BLOQUEO DE TICKET ---
+            try {
+                const respTicket = await fetch('api_tomar_chat.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id_sesion: id_sesion })
+                });
+                const dataTicket = await respTicket.json();
+
+                // Si falló (porque otro compañero le dio clic primero)
+                if (!dataTicket.success) {
+                    alert(dataTicket.message); // Sale la alerta
+                    return; // Cortamos la función aquí, NO le abrimos el chat
+                }
+            } catch (e) {
+                console.error("Error al reclamar ticket", e);
+            }
+            // -------------------------------------------
+
             sesionActiva = id_sesion;
-            document.getElementById('header-chat').textContent = `Atendiendo a: ${nombre} (NSA: ${nsa})`;
-            document.getElementById('inputAsesor').disabled = false;
-            document.getElementById('btnEnviar').disabled = false;
-            document.getElementById('inputAsesor').focus();
+            
+            // Pasamos la variable de PHP a Javascript
+            const miNombre = "<?php echo $nombre_asesor_actual; ?>";
+
+            document.getElementById('header-chat').innerHTML = `<b>Tú (${miNombre})</b> estás atendiendo a: ${nombre} <span style="color:#666; font-size:12px;">(NSA: ${nsa})</span>`;
+
             document.getElementById('btnCerrarTicket').style.display = 'block';
+
+            // LÓGICA DE BLOQUEO SI ABANDONÓ
+            if (estado === 'ABANDONADO') {
+                document.getElementById('area-input-normal').style.display = 'none';
+                document.getElementById('area-mensaje-abandonado').style.display = 'block';
+                document.getElementById('telefono-socio').textContent = telefono;
+            } else {
+                document.getElementById('area-input-normal').style.display = 'flex';
+                document.getElementById('area-mensaje-abandonado').style.display = 'none';
+                document.getElementById('inputAsesor').disabled = false;
+                document.getElementById('btnEnviar').disabled = false;
+                document.getElementById('inputAsesor').focus();
+            }
 
             cargarSociosEnEspera(); // Refrescar color de seleccionado
 
-            // Cargar mensajes inmediatamente y luego cada 3 segundos
             cargarMensajes();
             if (intervaloMensajes) clearInterval(intervaloMensajes);
             intervaloMensajes = setInterval(cargarMensajes, 3000);
@@ -296,6 +404,50 @@
 
             } catch (e) {}
         }
+        // Supongamos que tu backend te devuelve la variable 'inicio_espera' en formato timestamp o segundos
+        // Convierte los segundos brutos a formato MM:SS
+        function formatearTiempo(segundosTotales) {
+            let minutos = Math.floor(segundosTotales / 60);
+            let segundos = segundosTotales % 60;
+            return minutos.toString().padStart(2, '0') + ":" + segundos.toString().padStart(2, '0');
+        }
+
+        
+        
+        // Calcula el tiempo real por cada socio en la lista
+        function actualizarCronometros() {
+            let chatsPendientes = document.querySelectorAll('.socio-item');
+            
+            chatsPendientes.forEach(chat => {
+                let inicioStr = chat.getAttribute('data-inicio-espera');
+                let estadoSocio = chat.getAttribute('data-estado');
+
+                // Si no tiene fecha, lo saltamos
+                if (!inicioStr || inicioStr === "undefined" || inicioStr === "null") return;
+
+                let tiempoInicio = new Date(inicioStr).getTime();
+                let ahora = new Date().getTime();
+                let segundosEsperando = Math.floor((ahora - tiempoInicio) / 1000);
+                
+                // Si hay desfase de relojes, no bajamos de cero
+                if (segundosEsperando < 0) {
+                    segundosEsperando = 0;
+                }
+
+                // SOLO calculamos colores y tiempos si NO está abandonado
+                if (estadoSocio !== 'ABANDONADO') {
+                    chat.querySelector('.cronometro').innerText = formatearTiempo(segundosEsperando);
+
+                    if (segundosEsperando >= 45) {
+                        chat.style.backgroundColor = "#ffcccc"; // Rojo peligro
+                    } else if (!chat.classList.contains('activo')) {
+                        chat.style.backgroundColor = ""; // Color normal
+                    }
+                }
+            });
+        }
+            // Ejecutar esto cada segundo para que el cronómetro se mueva en vivo
+            setInterval(actualizarCronometros, 1000);
 
         // 4. Enviar mensaje del Asesor
         async function enviarMensaje() {
@@ -328,7 +480,7 @@
 
         // Iniciar
         cargarSociosEnEspera();
-        setInterval(cargarSociosEnEspera, 5000); // Refrescar cola cada 5s
+        setInterval(cargarSociosEnEspera, 10000); // Refrescar cola cada 10s
     </script>
 </body>
 
